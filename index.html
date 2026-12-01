@@ -3724,7 +3724,8 @@ function renderAttrs(v,snap,cs){
   const leg=el('div','st-leg'); for(const [k,l,c] of PARTS){ if(k==='buff'&&(!anyBuff||noBuff)) continue; const s=el('span'); s.append(el('i','sw '+c),document.createTextNode(l)); leg.append(s); } sec.append(leg);
   const grid=el('div','st-grid'), totals={};
   for(const s of ST_KEYS) totals[s]=cs.s[s].total-(noBuff?cs.s[s].buff:0);
-  const mx=Math.max(60,...ST_KEYS.map(s=>totals[s]));
+  /* La escala no cambia al quitar los buffs: así solo desaparece su tramo */
+  const mx=Math.max(60,...ST_KEYS.map(s=>cs.s[s].total));
   for(const s of ST_KEYS){
     const x=cs.s[s], card=el('div','st-card2'), top=el('div','st-top');
     const nm=el('div'); nm.append(el('b','',ST_INFO[s][0]),el('span','muted small',ST_INFO[s][1])); top.append(nm,el('span','st-big '+ST_INFO[s][2],String(totals[s])));
