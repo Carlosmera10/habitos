@@ -17,38 +17,29 @@ with sync_playwright() as p:
         pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
         return ctx, pg
     ctx, pg = new()
-    si = lambda it: pg.evaluate(f"it=>{{ const s={H}.stableInfo(it); return {{ready:s.mountable.map(g=>[g.key,g.mode,g.plan]),grow:s.growing.map(g=>[g.key,g.canMount,g.have]),mounted:s.mounted.map(g=>g.key),magicN:s.magicN,used:s.foodUsed,left:s.foodLeftN}}; }}", it)
+    si = lambda it: pg.evaluate(f"it=>{{ const s={H}.stableInfo(it); return {{ready:s.mountable.map(g=>[g.key,g.mode,g.plan]),grow:s.growing.map(g=>[g.key,g.canMount,g.have]),mounted:s.mounted.map(g=>g.key),magicN:s.magicN,together:s.together}}; }}", it)
     ready = lambda r: {k: (m, dict(pl)) for k, m, pl in r["ready"]}
 
-    # 1. Todas las mágicas recién nacidas (5) con comida de sobra: todas a montura, 9 piezas cada una
+    # 1. Mágicas recién nacidas (5) con comida de sobra: todas, 9 piezas cada una
     pets = {f"Dragon-{m}": 5 for m in MAGIC}
     r = si({"pets": pets, "mounts": {}, "food": {"Meat": 30, "Milk": 30}})
-    check("mágicas con comida de sobra: todas", len(r["ready"]) == 6 and all(sum(pl.values()) == 9 and m == "any" for m, pl in ready(r).values()) and r["used"] == 54 and r["left"] == 6, r)
+    check("mágicas con comida de sobra: todas", len(r["ready"]) == 6 and all(sum(pl.values()) == 9 and m == "any" for m, pl in ready(r).values()) and r["together"] == 6, r)
+    # 1b. Cada una cuenta toda la comida: con 9 piezas, las 6 pueden; a la vez, 1
+    r = si({"pets": pets, "mounts": {}, "food": {"Cake_Desert": 3, "Cake_Red": 3, "Cake_Zombie": 2, "RottenMeat": 1}})
+    check("con 9 piezas: cada mágica puede, a la vez 1", len(r["ready"]) == 6 and r["together"] == 1, r)
     # 2. Las que ya tienen montura no se pueden alimentar (Habitica: «Ya tienes esa montura»)
     r = si({"pets": pets, "mounts": {f"Dragon-{m}": True for m in MAGIC[:4]}, "food": {"Meat": 30}})
     check("con montura: fuera y contadas aparte", len(r["ready"]) == 2 and len(r["mounted"]) == 4 and r["magicN"] == {"growing": 2, "ready": 2, "mounted": 4}, r)
-    # 3. Las mágicas no se comen la favorita de una normal que la necesita
+    # 3. La mágica propone primero comida que no es favorita de ninguna normal que crece
     r = si({"pets": {"Dragon-RoyalPurple": 5, "Fox-Red": 5}, "mounts": {}, "food": {"Strawberry": 9, "Meat": 9}})
     d = ready(r)
-    check("normal con su favorita y mágica con la otra", d.get("Fox-Red") == ("fav", {"Strawberry": 9}) and d.get("Dragon-RoyalPurple") == ("any", {"Meat": 9}), r)
-    st = pg.evaluate(f"it=>{H}.stableInfo(it).mountable.map(g=>[g.key,g.steals])", {"pets": {"Dragon-RoyalPurple": 5, "Fox-Red": 5, "Wolf-Red": 5}, "mounts": {}, "food": {"Strawberry": 15, "Meat": 3}})
-    st = dict((k, v) for k, v in st)
-    check("aviso: la mágica quita 6 fresas al lobo que espera", st.get("Fox-Red") == [] and st.get("Dragon-RoyalPurple") == [{"food": "Strawberry", "n": 6, "pets": ["Wolf-Red"]}], st)
-    # 3b. Aunque la mágica necesite menos, primero come lo que nadie quiere
-    r = si({"pets": {"Dragon-RoyalPurple": 45, "Fox-Red": 5}, "mounts": {}, "food": {"Strawberry": 9, "Meat": 1}})
-    d = ready(r)
-    check("la mágica con poca necesidad no roba la fresa", d.get("Dragon-RoyalPurple") == ("any", {"Meat": 1}) and d.get("Fox-Red") == ("fav", {"Strawberry": 9}), r)
-    # 3c. Una normal a la que no le llega su favorita no bloquea: la mágica usa su fresa si no hay otra
-    r = si({"pets": {"Dragon-RoyalPurple": 5, "Fox-Red": 5}, "mounts": {}, "food": {"Strawberry": 9}})
-    d = ready(r)
-    check("si solo hay fresa, la normal la usa primero", d.get("Fox-Red") == ("fav", {"Strawberry": 9}) and "Dragon-RoyalPurple" not in d, r)
+    check("normal con su favorita y mágica con la otra", d.get("Fox-Red") == ("fav", {"Strawberry": 9}) and d.get("Dragon-RoyalPurple") == ("any", {"Meat": 9}) and r["together"] == 2, r)
     # 4. Normal sin favoritas suficientes: completa con otra comida a +2 (5 + 2×5 + 2×18 = 51 ≥ 50)
     r = si({"pets": {"Fox-Red": 5}, "mounts": {}, "food": {"Strawberry": 2, "Meat": 30}})
-    d = ready(r)
-    check("normal: favorita +5 y otra comida +2", d.get("Fox-Red") == ("mix", {"Strawberry": 2, "Meat": 18}), r)
+    check("normal: favorita +5 y otra comida +2", ready(r).get("Fox-Red") == ("mix", {"Strawberry": 2, "Meat": 18}), r)
     r = si({"pets": {"Fox-Red": 5}, "mounts": {}, "food": {"Strawberry": 2, "Meat": 17}})
     check("normal: si no llega ni mezclando, espera", not r["ready"] and r["grow"][0][2] == 2, r)
-    # 5. Raras y especiales no comen; las mágicas con huevo de misión no existen
+    # 5. Raras y especiales no comen
     r = si({"pets": {"Dragon-Veggie": 5, "Wolf-Veteran": 5, "BearCub-Polar": 5, "Fox-Veteran": 5, "Dragon-Hydra": 5, "Cactus-Veteran": 5}, "mounts": {}, "food": {"Meat": 50}})
     check("raras y especiales no comen", not r["grow"] and not r["ready"], r)
     # 6. Sillas: no se cuentan como comida
@@ -73,17 +64,18 @@ with sync_playwright() as p:
         tag = "móvil" if mobile else "PC"
         c0 = pg.locator(".card", has_text="Listas para ser montura")
         t = c0.inner_text()
-        # 41 piezas: Grifo 1 carne; mágicas 36 (4 × 9, leche y miel); quedan 3 fresas + 2 pasteles para el zorro (le faltan 6)
-        check(f"{tag}: listas 5 (1 normal y 4 mágicas)", "Listas para ser montura (5)" in t and c0.locator(".feed.ready").count() == 5, t[:600])
-        check(f"{tag}: resumen de la comida", "pueden crecer" in t and "41\npiezas de comida" in t and "37 para las listas · sobran 4" in t, t[:900])
-        check(f"{tag}: mágicas que esperan", "2 mágicas esperan comida: necesitan 18 en total y te quedan 4" in t, t[:900])
+        # 41 piezas: cada una por separado, las 8 (Grifo con 1 carne; Zorro con 5 dulces de fresa y 3 de otra; 6 dragones mágicos); a la vez, 5
+        check(f"{tag}: listas 8", "Listas para ser montura (8)" in t and c0.locator(".feed.ready").count() == 8, t[:600])
+        check(f"{tag}: resumen de la comida", "pueden crecer" in t and "41\npiezas de comida" in t and "llega para 5 a la vez" in t and "puedes convertir 5 de 8 a la vez" in t, t[:900])
+        i1, i2 = t.find("Con su comida favorita (2)"), t.find("Les vale cualquier comida (mágicas) (6)")
+        check(f"{tag}: primero las de comida favorita y debajo las mágicas", 0 < i1 < i2 and i1 < t.find("Grifo (Base)") < i2 < t.find("Dragón"), (i1, i2))
+        check(f"{tag}: sin advertencias", c0.locator(".chip.warn").count() == 0 and "Quita la favorita" not in t, t[:2500])
         check(f"{tag}: ya son montura, aparte", "Ya tienes su montura (6)" in t and "6 mágicas" in t and "Ya tienes esa montura" in t, t)
-        check(f"{tag}: la mágica dice qué darle", "dale 9 de Leche" in t and "faltan 9 comidas, la que sea" in t and "comidas favoritas" not in t, t[:1500])
+        check(f"{tag}: la mágica dice qué darle", "dale 9 de cualquier comida" in t and "faltan 9 comidas, la que sea" in t and "comidas favoritas" not in t, t[:1500])
+        check(f"{tag}: el zorro completa con otra comida", "Con su favorita no llega: la otra comida suma 2." in t, t[:2500])
         check(f"{tag}: sillas", "silla de montar mágica" in t, t)
-        i1, i2 = t.find("Con su comida favorita (1)"), t.find("Les vale cualquier comida (mágicas) (4)")
-        check(f"{tag}: primero las de comida favorita y debajo las mágicas", 0 < i1 < i2 and t.find("Grifo (Base)") < i2 < t.find("Dragón"), (i1, i2))
-        check(f"{tag}: la mágica que usa fresa avisa", c0.locator(".feed.ready .chip.warn").count() == 1 and "Quita la favorita a Zorro (Roja): 1 de Fresa" in t and "las que llevan" not in t and "la que lleva aviso" in t, t[:2500])
-        inv = pg.locator(".card", has_text="Tu comida").inner_text()
+        check(f"{tag}: botón para copiar los datos del establo", pg.get_by_role("button", name="Copiar datos del establo").count() == 1)
+        inv = pg.locator(".card", has=pg.locator("h2", has_text="Tu comida")).inner_text()
         check(f"{tag}: la comida avisa de las mágicas", "Cualquier comida vale para tus 6 mascotas mágicas que crecen" in inv, inv[:300])
         check(f"{tag}: sin desbordamiento", pg.evaluate("document.documentElement.scrollWidth") <= (390 if mobile else 1440), pg.evaluate("document.documentElement.scrollWidth"))
         c0.locator("details.grp summary").click(); pg.wait_for_timeout(200)
