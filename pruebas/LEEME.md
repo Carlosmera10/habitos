@@ -30,7 +30,7 @@ Cada archivo imprime `N/N correctas`; si falla algo, las líneas `FALLO` dicen q
 | `test_listas.py` | Diarias con lista como cuota por ciclo (29) |
 | `test_tipos.py` | Botones Diarias / Hábitos de Estadísticas (18) |
 | `test_venta.py` | Para vender y alerta de vida baja (35) |
-| `test_monturas.py` | Establo: reparto de comida (mágicas, favoritas, mezcla, con montura, especiales) y su presentación en PC y móvil (32) |
+| `test_monturas.py` | Establo: reparto de comida (mágicas, favoritas, mezcla, con montura, especiales) y su presentación en PC y móvil, con las de favorita primero y el aviso de las mágicas (37) |
 | `test_personaje.py` | Personaje, equipamiento, misión (53) |
 | `test_animo.py` | Ventana del ánimo, día anterior, nota con emojis, ajustes (50) |
 | `test_api.py` | `X-Client` y llamadas automáticas espaciadas (3) |
