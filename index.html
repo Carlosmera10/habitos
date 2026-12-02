@@ -916,7 +916,12 @@ html.has-hp-alert .page-head{top:calc(var(--topbar-h) + var(--alert-h,56px))}
 .feed-top .hbar-track{margin:6px 0 4px;height:8px}
 .feed-top .hbar-fill{background:var(--hab-xp)}
 .feed.ready .hbar-fill{background:var(--done)}
-.feed-food{display:flex;gap:8px;flex-wrap:wrap}
+.feed-food{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.st-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0 4px}
+.st-sum-i{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:1px}
+.st-sum-i b{font-size:1.25rem;font-variant-numeric:tabular-nums}
+.st-sum-i span{font-size:.85rem}
+.st-sum-i small{font-size:.75rem}
 .fd{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 .fd.none{opacity:.45}
 .inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:6px}
@@ -2819,7 +2824,11 @@ const nmQuest=k=>{ const q=habNames&&habNames.quests[k]; return q?(typeof q==='s
 const questInfo=k=>{ const q=habNames&&habNames.quests[k]; return q&&typeof q==='object'?q:null; };
 const nmPet=key=>{ const [e,p]=String(key).split('-'); return `${nmEgg(e)} (${nmPot(p)})`; };
 const PREMIUM_POTIONS=['RoyalPurple','Cupid','Shimmer','Fairy','Floral','Aquatic','Ember','Thunderstorm','Spooky','Ghost','Holly','Peppermint','StarryNight','Rainbow','Glass','Glow','Frost','IcySnow','RoseQuartz','Celestial','Sunshine','Bronze','Watery','Silver','Shadow','Amber','Aurora','Ruby','BirchBark','Fluorite','SandSculpture','Windup','Turquoise','Vampire','AutumnLeaf','BlackPearl','StainedGlass','PolkaDot','MossyStone','Sunset','Moonglow','SolarSystem','Onyx','Porcelain','PinkMarble','RoseGold','Koi','Gingerbread','Jade','Balloon','Opal'];
-const isPremiumPot=p=>!DROP_POTIONS.includes(p)&&!WACKY_POTIONS.includes(p);
+/* Mascotas especiales (regalos y logros): Habitica no deja alimentarlas aunque lleven huevo normal (Lobo veterano, Osezno polar…) */
+const SPECIAL_PETS=['Wolf-Veteran','Wolf-Cerberus','Dragon-Hydra','Turkey-Base','BearCub-Polar','MantisShrimp-Base','JackOLantern-Base','Mammoth-Base','Tiger-Veteran','Phoenix-Base','Turkey-Gilded','MagicalBee-Base','Lion-Veteran','Gryphon-RoyalPurple','JackOLantern-Ghost','Jackalope-RoyalPurple','Orca-Base','Bear-Veteran','Hippogriff-Hopeful','Fox-Veteran','JackOLantern-Glow','Gryphon-Gryphatrice','Gryphatrice-Jubilant','JackOLantern-RoyalPurple','Dragon-Veteran','Cactus-Veteran'];
+const SPECIAL_POTIONS=['Veteran','Cerberus','Hydra','Polar','Gilded','Hopeful','Gryphatrice','Jubilant','Invisible','Ethereal'];
+/* Poción mágica: ni normal, ni rara, ni de mascota especial; si ya se ha descargado el catálogo de Habitica, tiene que estar en él */
+const isPremiumPot=p=>!DROP_POTIONS.includes(p)&&!WACKY_POTIONS.includes(p)&&!SPECIAL_POTIONS.includes(p)&&(!habNames||!habNames.potions||p in habNames.potions||PREMIUM_POTIONS.includes(p));
 function stableInfo(items){
   const eggs=items.eggs||{}, pots=items.hatchingPotions||{}, food=items.food||{}, pets=items.pets||{}, mounts=items.mounts||{};
   /* Eclosionar: un huevo y una poción; las pociones mágicas y raras solo valen con huevos normales; no se puede tener la mascota ya */
@@ -2835,27 +2844,49 @@ function stableInfo(items){
   /* Cuántas se pueden eclosionar a la vez (cada huevo y cada poción sirven una vez) */
   const le=Object.assign({},eggs), lp=Object.assign({},pots); let hatchMax=0;
   for(const c of combos) if(le[c.egg]>0&&lp[c.potion]>0){ le[c.egg]--; lp[c.potion]--; hatchMax++; }
-  /* Alimentar: mascotas sin montura; con su comida favorita (o cualquiera si es mágica) suman 5, con otra 2; a 50 se convierten en montura */
-  const growing=[];
+  /* Alimentar (reglas de feed.js de Habitica): la comida favorita suma 5 y otra 2; a las mágicas cualquier comida les suma 5;
+     a 50 pasa a montura. Las raras y especiales no comen, y si ya tienes la montura Habitica no deja alimentar a la mascota. */
+  const growing=[], mounted=[];
   for(const [key,v] of Object.entries(pets)){
-    const [e,p]=key.split('-'); if(!(v>0)||mounts[key]||!p) continue;
-    if(WACKY_POTIONS.includes(p)) continue;
+    const [e,p]=key.split('-'); if(!(v>0)||!p) continue;
+    if(WACKY_POTIONS.includes(p)||SPECIAL_PETS.includes(key)) continue;
     if(!(DROP_EGGS.includes(e)||QUEST_EGGS.includes(e))) continue;
     if(!DROP_POTIONS.includes(p)&&!(isPremiumPot(p)&&DROP_EGGS.includes(e))) continue;
-    growing.push({key,value:v,potion:p,premium:!DROP_POTIONS.includes(p),need:Math.ceil((50-v)/5)});
+    const g={key,value:v,potion:p,premium:!DROP_POTIONS.includes(p),need:Math.ceil((50-v)/5),needAny:Math.ceil((50-v)/2),plan:[],mode:''};
+    (mounts[key]?mounted:growing).push(g);
   }
   const foodLeft={}; let foodTotal=0, saddles=Number(food.Saddle)||0;
   for(const [k,n] of Object.entries(food)) if(n>0&&k!=='Saddle'){ foodLeft[k]=n; foodTotal+=n; }
   const favOf=p=>Object.keys(foodLeft).filter(k=>foodTarget(k)===p);
-  growing.sort((a,b)=>a.need-b.need);
-  for(const g of growing){
-    const favs=g.premium?Object.keys(foodLeft):favOf(g.potion);
-    g.have=favs.reduce((s,k)=>s+(foodLeft[k]||0),0); g.favs=g.premium?[]:favs.length?favs:Object.keys(FOOD_TARGET).filter(k=>FOOD_TARGET[k]===g.potion);
-    g.canMount=g.have>=g.need;
-    if(g.canMount){ let n=g.need; for(const k of (g.premium?Object.keys(foodLeft):favs)){ const u=Math.min(n,foodLeft[k]||0); foodLeft[k]-=u; n-=u; if(!n) break; } }
+  const left=ks=>ks.reduce((t,k)=>t+(foodLeft[k]||0),0);
+  /* Reparte n piezas siguiendo el orden de ks y apunta el plan («dale 5 de Carne y 4 de Leche») */
+  const take=(g,ks,n)=>{ for(const k of ks){ const u=Math.min(n,foodLeft[k]||0); if(u){ foodLeft[k]-=u; n-=u; const pr=g.plan.find(x=>x[0]===k); if(pr) pr[1]+=u; else g.plan.push([k,u]); } if(!n) break; } };
+  const byStock=ks=>ks.slice().sort((a,b)=>(foodLeft[b]||0)-(foodLeft[a]||0));
+  /* Comida que todavía quiere alguna normal sin plan: se usa la última para las demás */
+  const wantedNow=()=>new Set(growing.filter(g=>!g.premium&&!g.mode).flatMap(g=>favOf(g.potion)));
+  const othersFirst=()=>{ const w=wantedNow(), ks=Object.keys(foodLeft).filter(k=>foodLeft[k]>0); return byStock(ks.filter(k=>!w.has(k))).concat(byStock(ks.filter(k=>w.has(k)))); };
+  const normal=growing.filter(g=>!g.premium).sort((a,b)=>a.need-b.need), magic=growing.filter(g=>g.premium).sort((a,b)=>a.need-b.need);
+  for(const g of normal) g.favs=favOf(g.potion).length?favOf(g.potion):Object.keys(FOOD_TARGET).filter(k=>FOOD_TARGET[k]===g.potion);
+  // 1. Normales con su comida favorita (solo les sirve a ellas y a las mágicas)
+  for(const g of normal){ const fv=byStock(favOf(g.potion)); if(left(fv)>=g.need){ take(g,fv,g.need); g.mode='fav'; } }
+  // 2. Mágicas: cualquier comida, primero la que no le gusta a ninguna normal pendiente
+  for(const g of magic){ if(left(Object.keys(foodLeft))>=g.need){ take(g,othersFirst(),g.need); g.mode='any'; } }
+  // 3. Normales que llegan juntando su favorita (+5) con otra comida (+2)
+  const mixCost=g=>{ const f=left(favOf(g.potion)), r=Math.max(0,(50-g.value)-5*f); return {f:Math.min(f,g.need),o:Math.ceil(r/2)}; };
+  for(const g of normal.filter(g=>!g.mode).sort((a,b)=>{ const x=mixCost(a), y=mixCost(b); return (x.f+x.o)-(y.f+y.o); })){
+    const c=mixCost(g), fv=byStock(favOf(g.potion)); g.mode='?';
+    const oth=othersFirst().filter(k=>foodTarget(k)!==g.potion);
+    if(left(oth)>=c.o){ take(g,fv,c.f); take(g,oth,c.o); g.mode='mix'; } else g.mode='';
   }
+  for(const g of growing){ g.canMount=!!g.mode; if(!g.canMount) g.plan=[]; g.planN=g.plan.reduce((t,x)=>t+x[1],0); }
+  /* Lo que queda después de las listas */
+  for(const g of growing) g.have=g.canMount?g.planN:(g.premium?left(Object.keys(foodLeft)):left(favOf(g.potion)));
+  for(const g of growing) if(!g.premium&&!g.canMount) g.haveAll=left(Object.keys(foodLeft));
+  growing.sort((a,b)=>a.need-b.need);
   const mountable=growing.filter(g=>g.canMount);
-  return {combos,hatchMax,growing,mountable,foodTotal,saddles,food};
+  const foodUsed=mountable.reduce((t,g)=>t+g.planN,0);
+  const magicN={growing:magic.length,ready:magic.filter(g=>g.canMount).length,mounted:mounted.filter(g=>g.premium).length};
+  return {combos,hatchMax,growing,mountable,mounted,magicN,foodTotal,foodUsed,foodLeftN:foodTotal-foodUsed,saddles,food};
 }
 /* Huevos y pociones que ya no hacen falta para nada: todas las mascotas y monturas que pueden dar están conseguidas.
    Cada combinación pide: mascota y montura → nada; solo una de las dos → 1 (si se cría la mascota hasta montura, hay que volver a eclosionarla);
@@ -3307,6 +3338,7 @@ function renderPanel(v){
 /* Tipo de mascota según el huevo y la poción */
 function petCategory(key){
   const [e,p]=String(key).split('-');
+  if(SPECIAL_PETS.includes(String(key))) return 'special';
   if(DROP_POTIONS.includes(p)) return DROP_EGGS.includes(e)?'normal':QUEST_EGGS.includes(e)?'quest':'special';
   if(WACKY_POTIONS.includes(p)) return 'wacky';
   if(DROP_EGGS.includes(e)&&(!habNames||!habNames.potions||p in habNames.potions)) return 'magic';
@@ -3318,12 +3350,28 @@ function feedCard(g,items){
   const top=el('div','feed-top'); top.append(petImg(g.key,'lg'));
   const tx=el('div','grow'); tx.append(el('div','hatch-name',nmPet(g.key)));
   const bar=el('div','hbar-track'); const f=el('div','hbar-fill'); f.style.width=Math.min(100,g.value*2)+'%'; bar.append(f); bar.setAttribute('role','progressbar'); bar.setAttribute('aria-label','Crecimiento'); bar.setAttribute('aria-valuenow',String(g.value)); bar.setAttribute('aria-valuemax','50');
-  tx.append(bar,el('div','muted small',`${g.value} de 50 · faltan ${pl(g.need,'comida favorita','comidas favoritas')}`)); top.append(tx); card.append(top);
-  const fv=el('div','feed-food');
-  if(g.premium) fv.append(el('span','muted small','Le vale cualquier comida (+5)'));
-  else for(const k of g.favs.slice(0,4)){ const it=el('span','fd'+((items.food||{})[k]>0?'':' none')); it.append(foodImg(k,'sm'),el('b','',`×${(items.food||{})[k]||0}`)); it.title=nmFood(k); fv.append(it); }
-  card.append(fv,el('span','chip'+(g.canMount?' clean':''),g.canMount?`Puede ser montura ya: dale ${g.need} de ${g.premium?'cualquier comida':listY(g.favs.filter(k=>(items.food||{})[k]>0).slice(0,2).map(nmFood))}`:`Te ${g.have===1?'queda':'quedan'} ${g.have} de ${g.need}`));
+  tx.append(bar,el('div','muted small',g.premium?`${g.value} de 50 · faltan ${pl(g.need,'comida','comidas')}, la que sea`:`${g.value} de 50 · faltan ${pl(g.need,'favorita','favoritas')} (o ${g.needAny} de otra)`)); top.append(tx); card.append(top);
+  const fv=el('div','feed-food'), fd=(k,n,dim)=>{ const it=el('span','fd'+(dim?' none':'')); it.append(foodImg(k,'sm'),el('b','',`×${n}`)); it.title=nmFood(k); return it; };
+  if(g.canMount){ fv.append(el('span','muted small','Dale:')); for(const [k,n] of g.plan) fv.append(fd(k,n,false)); }
+  else if(g.premium) fv.append(el('span','muted small','Le vale cualquier comida (+5)'));
+  else for(const k of g.favs.slice(0,4)) fv.append(fd(k,(items.food||{})[k]||0,!((items.food||{})[k]>0)));
+  const planTxt=listY(g.plan.map(([k,n])=>`${n} de ${nmFood(k)}`));
+  card.append(fv,el('span','chip'+(g.canMount?' clean':''),g.canMount?`Puede ser montura ya: dale ${planTxt}`:`Te ${g.have===1?'queda':'quedan'} ${g.have} de ${g.need}${g.premium?'':' favoritas'}`));
+  if(g.mode==='mix') card.append(el('div','muted small','Con su favorita no llega: la otra comida suma 2.'));
   return card;
+}
+/* Resumen de la comida: cuántas pueden crecer, cuántas mágicas, cuánta comida va a las listas y cuánta sobra */
+function stableSummary(s){
+  const w=el('div','st-sum'), it=(n,t,sub)=>{ const d=el('div','st-sum-i'); d.append(el('b','',String(n)),el('span','',t)); if(sub) d.append(el('small','muted',sub)); w.append(d); };
+  const mg=s.magicN;
+  it(s.growing.length,s.growing.length===1?'puede crecer':'pueden crecer',mg.growing?pl(mg.growing,'mágica','mágicas'):'sin mágicas');
+  it(s.mountable.length,s.mountable.length===1?'lista para montura':'listas para montura',mg.ready?`${pl(mg.ready,'mágica','mágicas')}`:'');
+  it(s.foodTotal,s.foodTotal===1?'pieza de comida':'piezas de comida',s.foodUsed?`${s.foodUsed} para las listas · sobran ${s.foodLeftN}`:'');
+  if(s.mounted.length) it(s.mounted.length,'ya son montura',mg.mounted?`${pl(mg.mounted,'mágica','mágicas')} · no comen`:'no comen');
+  const wrap=el('div'); wrap.append(w);
+  const wait=mg.growing-mg.ready;
+  if(wait>0){ const n=s.growing.filter(g=>g.premium&&!g.canMount).reduce((t,g)=>t+g.need,0); wrap.append(el('p','muted small',`${pl(wait,'mágica espera','mágicas esperan')} comida: ${wait===1?'necesita':'necesitan'} ${n} en total y te ${s.foodLeftN===1?'queda':'quedan'} ${s.foodLeftN} después de las listas.`)); }
+  return wrap;
 }
 function hatchCard(x,items){
   const card=el('div','hatch'+(x.again?' again':''));
@@ -3347,9 +3395,17 @@ function renderStable(v){
   v.append(stableTiles(items));
   // 1. Listas para ser montura: con todo el detalle
   const c0=el('section','card st-card'); c0.append(h2i(s.mountable.length?`Listas para ser montura (${s.mountable.length})`:'Listas para ser montura','star'));
-  c0.append(el('p','muted small','En Habitica: Inventario → Establo, arrastra la comida a la mascota (en Android, toca la mascota → Alimentar). La favorita suma 5 y la demás 2; a 50 se convierte en montura.'));
+  c0.append(el('p','muted small','En Habitica: Inventario → Establo, arrastra la comida a la mascota (en Android, toca la mascota → Alimentar). La favorita suma 5 y la demás 2; a las de poción mágica cualquier comida les suma 5. A 50 se convierte en montura.'));
+  c0.append(stableSummary(s));
   if(s.mountable.length){ const gr=el('div','feed-grid'); for(const g of s.mountable) gr.append(feedCard(g,items)); c0.append(gr); }
   else c0.append(el('p','muted',s.growing.length?'Con la comida que tienes ahora no llega para ninguna. Abajo, en «Mascotas que crecen», ves cuánta falta a cada una.':'No tienes mascotas creciendo.'));
+  if(s.saddles&&s.growing.length) c0.append(el('p','small-print',`Además tienes ${pl(s.saddles,'silla de montar mágica','sillas de montar mágicas')}: cada una convierte al instante en montura cualquier mascota que crece (Inventario → Establo, arrastra la silla a la mascota).`));
+  if(s.mounted.length){
+    const gr=el('div','inv-grid');
+    for(const g of s.mounted.slice().sort((a,b)=>(b.premium-a.premium)||nmPet(a.key).localeCompare(nmPet(b.key),'es'))){ const it=el('div','inv'); it.append(petImg(g.key,'md'),el('div','inv-name',nmPet(g.key)),el('div','muted small',g.premium?'Mágica · ya es montura':'Ya es montura')); gr.append(it); }
+    const nm=s.magicN.mounted;
+    c0.append(grp(petImg(s.mounted[0].key,'sm',''),`Ya tienes su montura (${s.mounted.length})`,`${nm?`${pl(nm,'mágica','mágicas')} · `:''}Habitica no deja alimentarlas: dice «Ya tienes esa montura»`,gr,false));
+  }
   v.append(c0);
   // 2. Eclosionar: por huevo
   const c1=el('section','card st-card'); c1.append(h2i(s.combos.length?`Puedes eclosionar (${s.hatchMax} a la vez)`:'Puedes eclosionar','egg'));
@@ -3388,6 +3444,7 @@ function renderStable(v){
   const inv=Object.entries(food).filter(([k,n])=>n>0).sort((a,b)=>b[1]-a[1]);
   if(!inv.length) c3.append(el('p','muted','No tienes comida.'));
   else {
+    if(s.magicN.growing) c3.append(el('p','muted small',`Cualquier comida vale para tus ${pl(s.magicN.growing,'mascota mágica que crece','mascotas mágicas que crecen')} (+5).`));
     const gr=el('div','inv-grid');
     for(const [k,n] of inv){
       const tg=foodTarget(k), want=s.growing.filter(g=>!g.premium&&g.potion===tg).length;
@@ -5212,7 +5269,7 @@ function renderHelp(v){
   sec('Conectar',[['En el ordenador, entra en habitica.com, pulsa el icono de tu usuario (arriba a la derecha) y elige «Ajustes».','Abre la pestaña «API» (o habitica.com/user/settings/api).','Copia el «ID de usuario» y, con «Mostrar token de la API», el token.','Pégalos en el Panel y pulsa «Conectar». Se guardan solo en ese dispositivo; en el móvil hay que conectarlo igual. Si el token se expone, genera otro en esa misma página.']]);
   sec('Cuándo se importa',['Al abrir la app, al volver a ella, cada 3 minutos y con «Importar ahora». Las diarias y hábitos nuevos de Habitica aparecen solos; los que borras allí quedan archivados aquí con su historial (se ven con «Incluir archivados»).','Cada marca de una diaria cuenta para el día que Habitica tenía abierto al marcarla, con tu inicio de día personalizado. Los hábitos con + y − se importan como dos (uno por botón) y se analizan juntos en su ficha («Balance + / −»). Las etiquetas de Habitica sirven para agrupar en Estadísticas y Tablas.']);
   sec('Panel',['Personaje (con tu mascota y montura), misión del grupo con la vida del jefe, resumen del establo, diarias de hoy con su racha y su color en Habitica, hábitos de hoy con lo pulsado en + y −, tareas pendientes, diarias cumplidas y experiencia de los últimos 14 días, y tu año de diarias. Toca una diaria o un hábito para ver su ficha.']);
-  sec('Establo',['Qué huevos puedes eclosionar ya (con la poción y la mascota que sale), qué mascotas puedes convertir en montura con la comida que tienes (la favorita suma 5 y la demás 2; a 50 es montura), tu comida con la poción que prefiere cada una, tus huevos y pociones, y la colección de mascotas normales (9 huevos × 10 pociones).']);
+  sec('Establo',['Qué huevos puedes eclosionar ya (con la poción y la mascota que sale), qué mascotas puedes convertir en montura con la comida que tienes y qué darle a cada una (la favorita suma 5 y la demás 2; a las de poción mágica cualquier comida les suma 5; a 50 es montura), el resumen de cuántas pueden crecer y cuánta comida sobra, las que ya tienen su montura (Habitica no deja alimentarlas), tu comida con la poción que prefiere cada una, tus huevos y pociones, y la colección de mascotas normales (9 huevos × 10 pociones).']);
   sec('Calendario, Estadísticas y Tablas',['Calendario: cada día con el color de lo cumplido; toca un día para ver el detalle.','Estadísticas y Tablas: los botones «Diarias» y «Hábitos» eligen qué se muestra (pulsa uno para quitarlo o añadirlo; pueden ir los dos, pero no ninguno) y el desplegable lista solo lo elegido.','Estadísticas: con «Todas las diarias y hábitos», experiencia ganada, horas a las que marcas, color de cada tarea en Habitica, rachas, cumplimiento por dificultad, por mes, por semana y por día de la semana, ranking, comparación, etiquetas y relaciones. Con un hábito, su ficha: puntuación, valor en Habitica a lo largo del tiempo, calendario, rachas, frecuencia y cumplimiento.','Tablas: resumen, meses, semanas, días de la semana, etiquetas, rachas, registros y relaciones; «Exportar CSV» para Excel (separador «;» y coma decimal).']);
   sec('Privacidad, créditos y licencias',['Hábitos es una app gratuita y no oficial: no tiene relación con Habitica ni con HabitRPG, Inc. Se ofrece tal cual, sin garantía; haz una copia de vez en cuando en Ajustes → Copias de seguridad → Exportar.',
     ['Tus datos se guardan solo en este navegador. La app no tiene servidor ni estadísticas de uso: nadie más ve lo que anotas.','Solo salen de aquí hacia Habitica, para leer tu cuenta (el ID y el token van únicamente a habitica.com), y hacia tu propio Gist secreto de GitHub, cifrado, si activas la sincronización.','Como en cualquier web, GitHub (que aloja la app) y el servidor de imágenes de Habitica reciben la dirección IP de quien la abre.','El token da acceso completo a tu cuenta de Habitica y se guarda solo en este dispositivo, fuera de las copias. Si crees que alguien lo ha visto, regéneralo en habitica.com → Ajustes → API.','La vista Misión muestra datos de tus compañeros de grupo (nombre, clase, vida y golpes) que ya ves en Habitica; no salen de tu dispositivo.'],
