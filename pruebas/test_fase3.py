@@ -21,10 +21,10 @@ with sync_playwright() as p:
         ctx = b.new_context(**kw); pg = ctx.new_page()
         pg.clock.set_fixed_time(dt.datetime(2026, 11, 17, 10, 0, 0))
         pg.errs = []; pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-        pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         return ctx, pg
     def run(pg, st, expr, t="2026-11-17"):
-        return pg.evaluate("async ([t,st,expr])=>{ const X=window.__habitos; X.setToday(t); await X.setState(st); return eval(expr); }", [t, st, expr])
+        return pg.evaluate("async ([t,st])=>{ const X=window.__habitos; X.setToday(t); await X.setState(st); return (" + expr + "); }", [t, st])   # sin eval(): la CSP de la app lo prohíbe
 
     # ---------- Cálculo ----------
     ctx, pg = new()

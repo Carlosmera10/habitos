@@ -5,7 +5,7 @@
 1. Entender qué pide; si hay ambigüedad de verdad, preguntar una sola cosa. Si pide maqueta, hacerla en el lienzo de diseño (tipo Design) con el estilo de la app; si pide desarrollar, ir al código.
 2. Leer la parte del código afectada (buscar por la sección o la función; ver `02_arquitectura.md`).
 3. Cambiar `index.html` con ediciones precisas (Python `str.replace` con comprobación de que el texto aparece una sola vez funciona bien en un archivo tan grande).
-4. Comprobar la sintaxis:
+4. Si has tocado el JavaScript, actualizar las huellas de la CSP (si no, la app no arranca): `python3 pruebas/csp.py --fix`. Después, comprobar la sintaxis:
    ```sh
    node -e "const s=require('fs').readFileSync('index.html','utf8'); const m=s.match(/<script>\n'use strict';([\s\S]*?)<\/script>/); new Function(m[1]); console.log('ok')"
    ```
@@ -39,6 +39,7 @@ Primera línea con el resumen en español; después viñetas con lo importante; 
 - **Texto de Habitica** (títulos, notas, nombres, chat): siempre por `mdPlain` / `mdFrag` / `mdEl` o `textContent`; nunca `innerHTML`.
 - **Pruebas que dependen de la hora**: el ánimo se abre solo a partir de las 20:00 si hay estado de días anteriores; las pruebas existentes arrancan con estado nuevo a las 11:00 de Madrid.
 - **Service worker**: si se cambia `sw.js`, subir `CACHE`.
+- **CSP**: nada de `eval`, `new Function`, `setTimeout('texto')`, `onclick=` ni scripts de otras webs; un dominio nuevo se añade a la etiqueta CSP. En las pruebas, `wait_for_function` con función flecha (`"() => (…)"`) y sin `eval()` dentro de `evaluate`, porque la CSP los bloquea.
 - **Móvil**: la barra superior se oculta; la alerta de vida y la cabecera de página son pegajosas (`--alert-h`).
 
 ## Herramientas útiles en la sesión

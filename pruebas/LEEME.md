@@ -37,6 +37,7 @@ Cada archivo imprime `N/N correctas`; si falla algo, las líneas `FALLO` dicen q
 | `test_puntos.py` | Aviso de puntos de atributo sin asignar: arriba del Panel y de Personaje, etiqueta, punto en la navegación, singular/plural, objetivo, oscuro (44) |
 | `test_animo.py` | Ventana del ánimo, día anterior, nota con emojis, ajustes (50) |
 | `test_api.py` | `X-Client` y llamadas automáticas espaciadas (3) |
+| `test_seguridad.py` | CSP (huellas al día, qué bloquea), enlaces peligrosos del Markdown, un Habitica con textos maliciosos en todas las vistas (PC y móvil), token fuera de copias y almacenamiento, CSV a salvo de fórmulas (49) |
 
 El simulador de Habitica de `test_panel.py` comprueba que **toda** llamada lleve `x-client` = `9c7f051c-08f8-4eab-b3a7-d194cb165944-habitos` (si no, responde 400) y registra cualquier escritura (`posts()` debe quedar vacío).
 
@@ -57,6 +58,10 @@ node fuzz.js 3000 1            # cadenas aleatorias (semilla 1); solo difiere, r
 ## Ganchos `window.__habitos`
 
 `state`, `normalizeState`, `normalizeItem`, `isDue`, `isScheduled`, `moodStats`, `scoreSeries`, `scoreAt`, `relations`, `weekdayRates`, `buildTable`, `dayGlobal`, `habitDay`, `monthCompliance`, `globalCompliance`, `computeStreaks`, `computeStats`, `compliance`, `unitsOf`, `mergeStates`, `undo`, `commit`, `exportData`, `parseNum`, `syncNow`, `syncCfg`, `fingerprint`, `mark(id, día, valor)` (solo pruebas), `mdPlain`, `mdHTML`, `openMoodDialog`, `maybeAskMood`, `moodDue`, `stableInfo`, `sellInfo`, `allPotions`, `pmStats`, `habAlerts`, `habSync`, `habRt`, `habCfg`, `scheduleText`, `habSchedule`, `habDailyDays`, `habHabitDays`, `habDayOf`, `habOpenDay`, `dueFixed`, `normSchedule`, `setToday(día)`, `setState(json)`, `flush`. Con `?nosw` no se registra el service worker.
+
+## CSP
+
+`index.html` lleva una política CSP que solo ejecuta sus scripts por huella. Tras cambiar el JavaScript: `python3 pruebas/csp.py --fix` (sin `--fix`, solo comprueba). Por la CSP, en las pruebas `wait_for_function` va con función flecha (`"() => (…)"`) y no se usa `eval()` dentro de `evaluate`.
 
 ## Consejos
 

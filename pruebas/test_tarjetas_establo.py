@@ -24,10 +24,10 @@ with sync_playwright() as p:
         ctx = b.new_context(**kw); ctx.route("https://habitica.com/**", hab_route); ctx.route("https://habitica-assets.s3.amazonaws.com/**", asset_route)
         pg = ctx.new_page(); pg.clock.set_fixed_time(dt.datetime.fromtimestamp(W["now"] / 1000, UTC))
         pg.errs = []; pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-        pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         pg.evaluate(f"localStorage.setItem('habitos_v1_hab',JSON.stringify({{userId:{json.dumps(UID)},token:{json.dumps(TOK)},lastPull:''}}))")
-        pg.reload(); pg.wait_for_function("window.__habitos && window.__habitos.state")
-        pg.wait_for_timeout(1500); pg.wait_for_function(f"!{H}.habRt.busy", timeout=20000)
+        pg.reload(); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
+        pg.wait_for_timeout(1500); pg.wait_for_function(f"() => (!{H}.habRt.busy)", timeout=20000)
         return ctx, pg
     for mobile in (False, True):
         tag = "móvil" if mobile else "PC"

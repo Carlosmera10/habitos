@@ -30,10 +30,10 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+    pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
 
     def run(today, st, expr):
-        return pg.evaluate("""async ([t, st, expr]) => { const X = window.__habitos; X.setToday(t); await X.setState(st); return eval(expr); }""", [today, st, expr])
+        return pg.evaluate("async ([t, st]) => { const X = window.__habitos; X.setToday(t); await X.setState(st); return (" + expr + "); }", [today, st])   # sin eval(): la CSP de la app lo prohíbe
 
     # 1 y 2
     st = {"habits": [H("d", "2026-11-10", {"type": "daily"})], "logs": L("d", "2026-11-10", "2026-11-11", "2026-11-12")}

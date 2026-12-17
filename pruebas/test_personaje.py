@@ -64,9 +64,9 @@ with sync_playwright() as p:
         ctx = b.new_context(**kw); ctx.route("https://habitica.com/**", route2); ctx.route("https://habitica-assets.s3.amazonaws.com/**", asset_route)
         pg = ctx.new_page(); pg.clock.set_fixed_time(dt.datetime.fromtimestamp(W["now"] / 1000, UTC))
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         pg.evaluate(f"()=>{{ localStorage.setItem('habitos_v1_hab',JSON.stringify({{userId:{json.dumps(UID)},token:{json.dumps(TOK)},lastPull:''}})); }}")
-        pg.reload(); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.reload(); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         pg.evaluate(f"async()=>{{ const H={H}; for(let i=0;i<200&&H.habRt.busy;i++) await new Promise(r=>setTimeout(r,50)); await H.habSync({{force:true}}); for(let i=0;i<200&&H.habRt.busy;i++) await new Promise(r=>setTimeout(r,50)); }}")
         pg.wait_for_timeout(300)
         tag = "móvil" if mobile else "PC"
@@ -146,7 +146,7 @@ with sync_playwright() as p:
         pg.locator(".hero-go").click(); pg.wait_for_timeout(300)
         check(f"{tag}: del panel al personaje", pg.locator("h1.page-title").inner_text() == "Personaje")
         # Recargar en Misión: se recuerda la vista y funciona sin conexión con lo guardado
-        nav("Misión"); pg.reload(); pg.wait_for_function("window.__habitos && window.__habitos.state"); pg.wait_for_timeout(500)
+        nav("Misión"); pg.reload(); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)"); pg.wait_for_timeout(500)
         check(f"{tag}: recarga en Misión", pg.locator("h1.page-title").inner_text() == "Misión" and pg.locator(".bt-feed .bt-ev").count() >= 8)
         check(f"{tag}: sin errores", not errs, errs)
         ctx.close()

@@ -18,9 +18,9 @@ with sync_playwright() as p:
         ctx = b.new_context(**kw); ctx.route("https://habitica.com/**", route2); ctx.route("https://habitica-assets.s3.amazonaws.com/**", asset_route)
         pg = ctx.new_page(); pg.clock.set_fixed_time(dt.datetime.fromtimestamp(W["now"] / 1000, UTC))
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         pg.evaluate(f"()=>{{ localStorage.setItem('habitos_v1_hab',JSON.stringify({{userId:{json.dumps(UID)},token:{json.dumps(TOK)},lastPull:''}})); }}")
-        pg.reload(); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.reload(); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         sync(pg)
         tag = "móvil" if mobile else "PC"
         def nav(name):

@@ -76,6 +76,8 @@ Programaciones (`normSchedule`): `daily`, `weekdays {days, every}`, `monthDays {
 ## Convenciones de interfaz
 
 - Todo se construye con `el(tag, clase, texto)`; nada de `innerHTML` con texto de usuario o de Habitica.
+- **CSP** en `<meta>` al principio de `<head>`: `script-src` solo con las huellas SHA-256 de los dos `<script>` (sin `unsafe-inline` ni `eval`), `connect-src` Habitica y GitHub, `img-src` la app y Habitica, `style-src 'unsafe-inline'` (los `style=` que pone el código). Tras tocar el JavaScript: `python3 pruebas/csp.py --fix`. Un dominio nuevo (API o imágenes) hay que añadirlo a la CSP.
+- Enlaces del Markdown: `mdValidLink` (igual que Habitica, para el análisis) y `mdSafeHref` al pintar (solo `http`, `https`, `mailto` según `new URL`).
 - Diálogos: `openDialog(dlg => …)`, `modalHeader(título)`, `closeDialog()`. Tarjetas: `section.card` con `h2i(título, icono)`. Grupos desplegables: `grp(icono, título, subtítulo, cuerpo, abierto)`.
 - Gráficas propias en SVG con tabla alternativa (`chartCard`, `miniTable`); colores por variables CSS; leyenda y texto alternativo.
 - Paleta: papel `--paper`, `--panel`, `--ink`, acento verde `--accent`, rotulador amarillo `--mark` (pestaña activa subrayada), Habitica `--hab-hp/xp/mp`, atributos `--st-int/per/con/str`, escenario de batalla `--stage`.

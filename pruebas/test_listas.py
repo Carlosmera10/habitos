@@ -72,10 +72,10 @@ with sync_playwright() as p:
     hab = lambda name: pg.evaluate(f"{H}.state.habits.find(h=>h.name==={json.dumps(name)})")
     logs = lambda hid: pg.evaluate(f"Object.fromEntries({H}.state.logs.filter(l=>l.habitId==={json.dumps(hid)}).map(l=>[l.date,l.value]))")
     units = lambda hid: pg.evaluate(f"{H}.unitsOf({json.dumps(hid)}).filter(u=>u.kind==='period').map(u=>[u.start,u.end,u.status,u.count,u.required,!!u.marked])")
-    pg.goto(URL); pg.wait_for_function(f"{H} && {H}.state")
+    pg.goto(URL); pg.wait_for_function(f"() => ({H} && {H}.state)")
     # Un nombre guardado con el analizador antiguo («# 🏋 Gimnasio») se corrige solo
     pg.evaluate(f"localStorage.setItem('habitos_v1_hab',JSON.stringify({{userId:{json.dumps(UID)},token:{json.dumps(TOK)},lastPull:''}}))")
-    pg.reload(); pg.wait_for_function(f"{H} && {H}.state"); pg.wait_for_function(f"{H}.state.habits.length>=6", timeout=15000); pg.wait_for_timeout(800)
+    pg.reload(); pg.wait_for_function(f"() => ({H} && {H}.state)"); pg.wait_for_function(f"() => ({H}.state.habits.length>=6)", timeout=15000); pg.wait_for_timeout(800)
 
     names = pg.evaluate(f"{H}.state.habits.map(h=>[h.name,h.kind,h.schedule.type,{H}.scheduleText(h.schedule)])")
     check("nombres sin «#» ni asteriscos", [n[0] for n in names] == ["🏋️ Gimnasio", "🧠 Concentración Semanal", "🔎📈 Revisar Finanzas", "🏆🚶 6 km caminando esta semana", "Revisión del mes", "Papeles del año"], names)

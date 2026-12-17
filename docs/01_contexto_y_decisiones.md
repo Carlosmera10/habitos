@@ -25,6 +25,7 @@ Usa la app en el **PC (Chrome)** y en el **móvil Android**, instalada como PWA.
 | — | **Ánimo del día**: lo único que se anota. Ventana a partir de una hora (20:00 por defecto), con nota corta (emojis); si falta ayer, pregunta primero por ayer; ajustes para activarlo y la hora. Al pulsar un día de su estadística se ven ánimo y nota. |
 | — | **Normas de la API**: `X-Client` con el ID de Carlos; importación automática cada 10 min con llamadas espaciadas; apartado de privacidad, créditos y licencias; `THIRD_PARTY_NOTICES.md`. |
 | — | Atributos: la escala de las barras no cambia al quitar los buffs. |
+| — | **Revisión de seguridad** (diciembre de 2026): enlaces del Markdown comprobados con `new URL` (un `java&#9;script:` se colaba), CSV a salvo de fórmulas de Excel, vueltas de PBKDF2 del Gist acotadas y **política CSP** con huellas de los scripts (`pruebas/csp.py`). Prueba `test_seguridad.py`. |
 
 ## Preferencias de Carlos
 
@@ -39,6 +40,7 @@ Usa la app en el **PC (Chrome)** y en el **móvil Android**, instalada como PWA.
 - Cumple las normas de la API de Habitica: `X-Client` del autor, código público, solo lecturas, llamadas automáticas espaciadas. **No es obligatorio** avisar a Habitica; hay un borrador de correo en inglés para admin@habitica.com si algún día quiere darla a conocer (y se podría añadir a la lista de herramientas de la wiki: habitica.fandom.com → «Extensions, Add-Ons, and Customizations»).
 - Si se quitara de GitHub o se hiciera privado el repositorio, la web dejaría de funcionar (Pages gratis solo con repositorios públicos), y las normas de Habitica exigen código público si la usan otros.
 - Riesgo principal: que alguien entre en la cuenta de GitHub de Carlos y cambie el código para robar tokens → verificación en dos pasos activada y sin colaboradores.
+- Las apps de `carlosmera10.github.io` comparten `localStorage`: un fallo de seguridad en cualquiera de ellas podría leer el token de Habitica. La CSP protege «Hábitos», no a las demás.
 - Habitica rechaza código hecho con IA **en contribuciones a su propio repositorio**; no afecta a herramientas externas.
 
 ## Limitaciones conocidas (explicadas a Carlos)

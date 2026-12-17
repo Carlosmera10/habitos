@@ -18,7 +18,7 @@ with sync_playwright() as p:
         ctx = b.new_context(**kw); pg = ctx.new_page()
         pg.clock.set_fixed_time(dt.datetime(2026, 11, 17, 10, 0, 0))
         pg.errs = []; pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-        pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         return ctx, pg
 
     # ---------- Cálculo ----------

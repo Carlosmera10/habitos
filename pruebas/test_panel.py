@@ -114,7 +114,7 @@ with sync_playwright() as p:
         ctx = b.new_context(**kw); ctx.route("https://habitica.com/**", hab_route); ctx.route("https://habitica-assets.s3.amazonaws.com/**", asset_route)
         pg = ctx.new_page(); pg.clock.set_fixed_time(dt.datetime.fromtimestamp(W["now"] / 1000, UTC))
         pg.errs = []; pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-        pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         return ctx, pg
     def at(pg, mm):   # avanza el reloj de la página y del Habitica simulado
         W["now"] = mm; pg.clock.set_fixed_time(dt.datetime.fromtimestamp(mm / 1000, UTC))
@@ -122,7 +122,7 @@ with sync_playwright() as p:
         return pg.evaluate("""async()=>{ const H=window.__habitos; for(let i=0;i<200&&H.habRt.busy;i++) await new Promise(r=>setTimeout(r,50));
             const r=await H.habSync({force:true}); for(let i=0;i<200&&H.habRt.busy;i++) await new Promise(r=>setTimeout(r,50)); return {ok:r.ok,sent:r.sent,imported:r.imported,removed:r.removed,err:r.err?String(r.err.message):null}; }""")
     def settle(pg, ms_=3500):
-        pg.wait_for_timeout(ms_); pg.wait_for_function(f"!{H}.habRt.busy", timeout=20000)
+        pg.wait_for_timeout(ms_); pg.wait_for_function(f"() => (!{H}.habRt.busy)", timeout=20000)
     hab = lambda pg, name: pg.evaluate(f"{H}.state.habits.find(h=>h.name==={json.dumps(name)})")
     logs = lambda pg, hid: pg.evaluate(f"Object.fromEntries({H}.state.logs.filter(l=>l.habitId==={json.dumps(hid)}).map(l=>[l.date,l.value]))")
 
@@ -167,7 +167,7 @@ with sync_playwright() as p:
     check("ID mal escrito: aviso", "36 caracteres" in pg.locator("#habErr").inner_text())
     pg.get_by_label("ID de usuario").fill(UID); pg.get_by_label("Token de la API").fill("ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee")
     pg.get_by_role("button", name="Conectar").click()
-    pg.wait_for_function("document.querySelector('#habErr')&&document.querySelector('#habErr').textContent.length>0", timeout=15000)
+    pg.wait_for_function("() => (document.querySelector('#habErr')&&document.querySelector('#habErr').textContent.length>0)", timeout=15000)
     check("token incorrecto: aviso claro", "no son correctos" in pg.locator("#habErr").inner_text(), pg.locator("#habErr").inner_text())
     check("token incorrecto: no se guarda", pg.evaluate("localStorage.getItem('habitos_v1_hab')") is None)
     at(pg, ms(2026, 11, 18, 9, 1))
@@ -343,7 +343,7 @@ with sync_playwright() as p:
     ctx, pg = new(mobile=True)
     pg.evaluate(f"""{H}.setState({{habits:[{{id:'loop1',name:'Leer (Loop)',kind:'check',schedule:{{type:'daily'}},startDate:'2026-10-01',order:0,color:'c2',icon:'book'}}],logs:[{{habitId:'loop1',date:'2026-11-05',value:1}}]}})""")
     pg.evaluate(f"localStorage.setItem('habitos_v1_hab',JSON.stringify({{userId:{json.dumps(UID)},token:{json.dumps(TOK)},lastPull:''}}))")
-    pg.reload(); pg.wait_for_function(f"window.__habitos && {H}.state"); pg.wait_for_selector(".hab-hero", timeout=15000); settle(pg, 800)
+    pg.reload(); pg.wait_for_function(f"() => (window.__habitos && {H}.state)"); pg.wait_for_selector(".hab-hero", timeout=15000); settle(pg, 800)
     check("móvil: barra inferior", pg.locator(".bottom-nav").inner_text().split("\n") == ["Panel", "Establo", "Calendario", "Estadísticas", "Más"], pg.locator(".bottom-nav").inner_text())
     check("móvil: Panel sin desbordamiento", pg.evaluate("document.documentElement.scrollWidth") <= 361, pg.evaluate("document.documentElement.scrollWidth"))
     pg.screenshot(path=f"{SHOTS}/panel_movil.png", full_page=True)
@@ -370,7 +370,7 @@ with sync_playwright() as p:
     ctx.route("https://habitica.com/**", hab_route); ctx.route("https://habitica-assets.s3.amazonaws.com/**", asset_route)
     pg = ctx.new_page(); pg.clock.set_fixed_time(dt.datetime.fromtimestamp(W["now"] / 1000, UTC))
     pg.errs = []; pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-    pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+    pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
     pg.evaluate(f"localStorage.setItem('habitos_v1_hab',JSON.stringify({{userId:{json.dumps(UID)},token:{json.dumps(TOK)},lastPull:''}}))")
     pg.reload(); pg.wait_for_selector(".hab-today", timeout=15000); pg.wait_for_timeout(1500)
     dn = pg.locator(".hab-today .dl-name", has_text="Pagar")

@@ -56,7 +56,7 @@ def ref_together(it, ready):
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     pg = b.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+    pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
     app = lambda it: pg.evaluate("it=>{ const s=window.__habitos.stableInfo(it); return {ready:s.mountable.map(g=>g.key),together:s.together,plans:s.mountable.map(g=>[g.key,g.plan])}; }", it)
 
     # 1. Un establo como el de Carlos: 18 mágicas recién nacidas, muchas de misión y normales a 5, poca comida y de dulces

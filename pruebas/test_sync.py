@@ -43,7 +43,7 @@ with sync_playwright() as p:
         ctx = b.new_context(**kw); ctx.route("https://api.github.com/**", gh_route)
         pg = ctx.new_page(); pg.clock.set_fixed_time(dt.datetime(2026, 11, 17, 10, 0, 0))
         pg.errs = []; pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-        pg.goto(URL); pg.wait_for_function("window.__habitos && window.__habitos.state")
+        pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
         return ctx, pg
     def settings(pg, mobile):
         if mobile:
@@ -53,7 +53,7 @@ with sync_playwright() as p:
         box = pg.locator("#syncBox")
         box.get_by_label("Token de GitHub").fill(token); box.get_by_label("Contraseña de cifrado").fill(p1); box.get_by_label("Repite la contraseña").fill(p2 or p1)
         box.get_by_role("button", name=re.compile("Activar sincronización|Guardar cambios")).click()
-        pg.wait_for_function("!document.querySelector('#syncBox [data-k=act]').disabled", timeout=60000)
+        pg.wait_for_function("() => (!document.querySelector('#syncBox [data-k=act]').disabled)", timeout=60000)
         pg.wait_for_timeout(200)
         return box.locator(".err").inner_text(), box.locator(".sync-status").inner_text()
     H = "window.__habitos"
@@ -111,7 +111,7 @@ with sync_playwright() as p:
     check("contraseña incorrecta: la copia de GitHub no se toca (y A sigue sincronizando)", GISTS["g1"]["files"]["habitos-sync.json"] == before and pa.evaluate(f"{H}.syncNow().then(r=>r.ok)"))
     # Pausa con punto rojo si la contraseña deja de coincidir
     pc.evaluate("localStorage.setItem('habitos_v1_sync', JSON.stringify({token:'%s',pass:'otra-contraseña',gistId:'g1',synced:true}))" % TOKEN)
-    pc.reload(); pc.wait_for_function("window.__habitos && window.__habitos.state"); pc.wait_for_timeout(1500)
+    pc.reload(); pc.wait_for_function("() => (window.__habitos && window.__habitos.state)"); pc.wait_for_timeout(1500)
     check("sincronización en pausa: punto rojo en Ajustes", pc.evaluate("document.documentElement.classList.contains('sync-error')"))
     check("sincronización en pausa: aviso", "no coincide" in pc.locator(".toast").inner_text())
     for pg_, n in [(pa, "A"), (pb, "B"), (pc, "C")]: check(f"sin errores ({n})", not pg_.errs, pg_.errs)
