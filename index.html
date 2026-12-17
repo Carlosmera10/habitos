@@ -989,6 +989,26 @@ svg .gl0{stroke:var(--ink);stroke-width:1;opacity:.55}
 .hab-grid>.card{margin-bottom:0}
 .hab-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}
 .hab-name{font-size:1.15rem;font-weight:700;letter-spacing:-.01em}
+/* Punto de atributo sin asignar: aviso destacado arriba del Panel y de Personaje */
+.pts-alert{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:14px 16px;border-radius:14px;border:2px solid var(--hab-xp);background:linear-gradient(120deg,color-mix(in srgb,var(--hab-xp) 22%,var(--panel)),color-mix(in srgb,var(--hab-xp) 8%,var(--panel)));color:var(--ink);box-shadow:0 4px 14px color-mix(in srgb,var(--hab-xp) 22%,transparent)}
+.pts-alert .pts-ic{flex-shrink:0;width:46px;height:46px;border-radius:50%;background:var(--hab-xp);color:#fff;display:grid;place-items:center;position:relative}
+.pts-alert .pts-ic .ic{width:24px;height:24px;stroke-width:2.6}
+.pts-alert .pts-ic::after{content:'';position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--hab-xp);opacity:0;animation:ptsring 2.4s ease-out infinite}
+@keyframes ptsring{0%{transform:scale(.85);opacity:.7}70%,100%{transform:scale(1.25);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pts-alert .pts-ic::after{animation:none}}
+.pts-alert .pts-n{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--ink);color:var(--paper,#fff);font-size:.78rem;font-weight:800;display:grid;place-items:center;border:2px solid var(--panel)}
+.pts-alert .pts-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pts-alert .pts-txt b{font-size:1.08rem;letter-spacing:-.01em}
+.pts-alert .pts-txt span{font-size:.92rem}
+.pts-alert .pts-txt .muted{font-size:.84rem}
+.pts-alert .pts-go{flex-shrink:0}
+.hab-pts{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--hab-xp);color:#fff;font-size:.78rem;font-weight:750;vertical-align:1px}
+.hab-pts .ic{width:12px;height:12px;stroke-width:3}
+.nav-dot{width:8px;height:8px;border-radius:50%;background:var(--hab-xp);flex-shrink:0;box-shadow:0 0 0 2px var(--panel)}
+.nav-item .nav-dot{margin-left:-2px}
+#bottomNav button{position:relative}
+#bottomNav .nav-dot{position:absolute;top:6px;left:calc(50% + 8px)}
+@media (max-width:640px){.pts-alert{flex-wrap:wrap;gap:12px;padding:12px 14px}.pts-alert .pts-txt{flex-basis:calc(100% - 64px)}.pts-alert .pts-go{width:100%}}
 .hab-gold{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
 .hab-gold b{font-size:1.5rem;font-variant-numeric:tabular-nums;color:var(--ink)}
 .hab-gold span{font-size:.78rem;color:var(--muted)}
@@ -3231,6 +3251,19 @@ function lastImportText(){
   if(!habCfg||!habCfg.lastPull) return '';
   const d=new Date(habCfg.lastPull); return `Importado ${ymd(d)===today()?'hoy':fmtDate(ymd(d))} a las ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+/* Puntos de atributo sin asignar (stats.points): solo se asignan en Habitica */
+const habPoints=snap=>{ const st=snap&&snap.stats; return st?Math.max(0,Math.floor(Number(st.points)||0)):0; };
+function pointsAdvice(n){ const goal=gearGoal(), gs=goal[0]==='mix'?'int':goal[0]; return `Para «${goal[1].toLowerCase()}», ${n===1?'ponlo':'ponlos'} en ${ST_INFO[gs][0].toLowerCase()}.`; }
+function pointsAlert(snap){
+  const n=habPoints(snap); if(!n) return null;
+  const c=el('section','pts-alert'); c.setAttribute('role','status');
+  const i=el('span','pts-ic'); i.append(ic('plus'),el('span','pts-n',String(n)));
+  const t=el('div','pts-txt');
+  t.append(el('b','',n===1?'¡Tienes un punto de atributo para asignar!':`¡Tienes ${n} puntos de atributo para asignar!`),el('span','',pointsAdvice(n)),el('span','muted','En Habitica: menú de tu usuario → Estadísticas → «Puntos de atributo». Luego pulsa «Importar ahora».'));
+  c.append(i,t);
+  if(ui.view!=='character') c.append(btn('Ver atributos','small pts-go',null,()=>{ ui.charTab='stats'; go('character'); },'chev-right'));
+  return c;
+}
 function heroCard(snap){
   const s=snap.stats||{}, c=el('section','card hab-hero');
   const pics=el('div','hero-pics');
@@ -3239,7 +3272,9 @@ function heroCard(snap){
   if(!snap.mount&&!snap.pet){ const e=el('span','himg xl noimg'); e.append(ic('shield')); pics.append(e); }
   const body=el('div','hero-body');
   const top=el('div','hab-top'); const nm=el('div');
-  nm.append(el('div','hab-name',snap.name||'Tu personaje'),el('div','muted',`Nivel ${s.lvl!=null?s.lvl:'—'}${s.class?', '+(CLASS_NAMES[s.class]||s.class):''}`));
+  const lv=el('div','muted',`Nivel ${s.lvl!=null?s.lvl:'—'}${s.class?', '+(CLASS_NAMES[s.class]||s.class):''}`);
+  const np=habPoints(snap); if(np){ const ch=el('span','hab-pts'); ch.title=`${pl(np,'punto','puntos')} de atributo sin asignar`; ch.append(ic('plus'),document.createTextNode(pl(np,'punto','puntos'))); lv.append(ch); }
+  nm.append(el('div','hab-name',snap.name||'Tu personaje'),lv);
   const gold=el('div','hab-gold'); gold.append(habImg('gold','sm','Oro','star'),el('b','',fmtNum(Math.floor(Number(s.gp)||0)))); top.append(nm,gold);
   const bars=el('div','hab-bars'); bars.append(habBar('Vida',s.hp,s.maxHealth||50,'hp'),habBar('Experiencia',s.exp,s.toNextLevel,'xp'),habBar('Maná',s.mp,s.maxMP,'mp'));
   body.append(top,bars);
@@ -3351,6 +3386,7 @@ function renderPanel(v){
   panelHead(v,'Panel',habCfg?lastImportText():'');
   if(!habCfg){ v.append(habConnectCard()); return; }
   if(!snap){ v.append(el('div','empty',habRt.busy?'Importando de Habitica…':'Pulsa «Importar ahora» para cargar tus datos.')); return; }
+  const pa=pointsAlert(snap); if(pa) v.append(pa);
   const bn=backupBanner(); if(bn) v.append(bn);
   const g=el('div','hab-grid'); g.append(heroCard(snap),questCard(snap)); v.append(g);
   if(snap.items) v.append(stableTiles(snap.items));
@@ -3806,6 +3842,7 @@ function renderCharacter(v){
   panelHead(v,'Personaje',habCfg?[st.class?`${CLASS_NAMES[st.class]||st.class}, nivel ${st.lvl}`:'',lastImportText()].filter(Boolean).join(' · '):'');
   if(!habCfg){ v.append(habConnectCard()); return; }
   if(!snap||!snap.stats){ v.append(el('div','empty',habRt.busy?'Importando de Habitica…':'Pulsa «Importar ahora» para ver tu personaje.')); return; }
+  const pa=pointsAlert(snap); if(pa) v.append(pa);
   charTabs(v);
   if(!snap.gear){ v.append(el('div','empty','Pulsa «Importar ahora» para traer tu equipo y tus atributos.')); return; }
   const cs=charStats(snap);
@@ -3871,7 +3908,7 @@ function renderAttrs(v,snap,cs){
   right.append(bf);
   const pt=el('section','card'); pt.append(h2i('Puntos de atributo','plus'));
   const goal=gearGoal(), gs=goal[0]==='mix'?'int':goal[0];
-  if(cs.points) pt.append(el('p','',`Tienes ${pl(cs.points,'punto','puntos')} sin asignar. Para «${goal[1].toLowerCase()}», ponlos en ${ST_INFO[gs][0].toLowerCase()}.`));
+  if(cs.points) pt.append(el('p','',`Tienes ${pl(cs.points,'punto','puntos')} sin asignar (el aviso está arriba). ${pointsAdvice(cs.points)}`));
   else if(cs.lvl<100){ const left=Math.max(0,Math.ceil((Number(st.toNextLevel)||0)-(Number(st.exp)||0))); pt.append(el('p','',`No tienes puntos sin asignar. Al llegar al nivel ${cs.lvl+1} (te faltan ${fmtNum(left)} de experiencia) ganarás 1: para «${goal[1].toLowerCase()}», ponlo en ${ST_INFO[gs][0].toLowerCase()}.`)); }
   else pt.append(el('p','','A partir del nivel 100 ya no se ganan puntos.'));
   pt.append(el('p','muted small','En Habitica: menú de tu usuario → Estadísticas → «Puntos de atributo». El objetivo se elige en Equipamiento.'));
@@ -4167,9 +4204,11 @@ function renderHpAlert(){
 function renderNav(){
   renderHpAlert();
   const nl=$('navList'); nl.replaceChildren();
+  const npts=habCfg?habPoints(habSnapNow()):0;
   for(const [v,label,icon] of VIEWS){
     const b=btn('', 'nav-item'+(ui.view===v?' active':''),null,()=>go(v));
     b.append(ic(icon),el('span','nav-label',NAV_SHORT[v]||label)); b.setAttribute('aria-label',label); b.title=label;
+    if(v==='character'&&npts){ b.append(el('span','nav-dot')); b.setAttribute('aria-label',`${label}: ${pl(npts,'punto','puntos')} sin asignar`); b.title=b.getAttribute('aria-label'); }
     b.dataset.v=v;
     if(ui.view===v) b.setAttribute('aria-current','page');
     nl.append(b);
@@ -4177,7 +4216,7 @@ function renderNav(){
   const bn=$('bottomNav'); bn.replaceChildren();
   const mk=(v,label,icon)=>{ const b=btn('',ui.view===v?'active':'',null,()=>go(v)); b.append(ic(icon),el('span','',label)); if(ui.view===v) b.setAttribute('aria-current','page'); return b; };
   bn.append(mk('today','Panel','grid'),mk('stable','Establo','paw'),mk('calendar','Calendario','calendar'),mk('stats','Estadísticas','bar-chart'));
-  const more=btn('',['character','quest','tables','settings','help'].includes(ui.view)?'active':'',null,openMoreMenu); more.dataset.v='more'; more.append(ic('menu'),el('span','','Más')); bn.append(more);
+  const more=btn('',['character','quest','tables','settings','help'].includes(ui.view)?'active':'',null,openMoreMenu); more.dataset.v='more'; more.append(ic('menu'),el('span','','Más')); if(npts&&ui.view!=='character'){ more.append(el('span','nav-dot')); more.setAttribute('aria-label',`Más: ${pl(npts,'punto','puntos')} de atributo sin asignar en Personaje`); } bn.append(more);
 }
 
 /* ================= Repintado ================= */
@@ -5298,7 +5337,8 @@ function openMoreMenu(){
   openDialog(dlg=>{
     dlg.append(modalHeader('Más'));
     const l=el('div','menu-list');
-    const it=(v,label,icon)=>btn(label,'',null,()=>{ closeDialog(); go(v); },icon);
+    const npts=habCfg?habPoints(habSnapNow()):0;
+    const it=(v,label,icon)=>{ const b=btn(label,'',null,()=>{ closeDialog(); go(v); },icon); if(v==='character'&&npts){ const ch=el('span','hab-pts'); ch.append(ic('plus'),document.createTextNode(pl(npts,'punto','puntos'))); b.append(ch); } return b; };
     l.append(it('character','Personaje','user'),it('quest','Misión','swords'),it('tables','Tablas','table'),it('settings','Ajustes','sliders'),it('help','Ayuda','help'));
     if(deferredPrompt) l.append(btn('Instalar app','',null,()=>{ closeDialog(); installApp(); },'monitor-down'));
     dlg.append(l);
@@ -5313,7 +5353,7 @@ function renderHelp(v){
   sec('Qué es',['Un panel para Habitica: tus diarias y hábitos se marcan en Habitica, y aquí se importan para ver el personaje, el establo, los calendarios, las estadísticas y las tablas. Nunca se cambia nada en Habitica.','Habitica solo guarda unos 60 días de detalle (lo anterior lo resume en medias). Esta app guarda cada día que importa, así que el historial crece desde que conectas.']);
   sec('Conectar',[['En el ordenador, entra en habitica.com, pulsa el icono de tu usuario (arriba a la derecha) y elige «Ajustes».','Abre la pestaña «API» (o habitica.com/user/settings/api).','Copia el «ID de usuario» y, con «Mostrar token de la API», el token.','Pégalos en el Panel y pulsa «Conectar». Se guardan solo en ese dispositivo; en el móvil hay que conectarlo igual. Si el token se expone, genera otro en esa misma página.']]);
   sec('Cuándo se importa',['Al abrir la app, al volver a ella, cada 3 minutos y con «Importar ahora». Las diarias y hábitos nuevos de Habitica aparecen solos; los que borras allí quedan archivados aquí con su historial (se ven con «Incluir archivados»).','Cada marca de una diaria cuenta para el día que Habitica tenía abierto al marcarla, con tu inicio de día personalizado. Los hábitos con + y − se importan como dos (uno por botón) y se analizan juntos en su ficha («Balance + / −»). Las etiquetas de Habitica sirven para agrupar en Estadísticas y Tablas.']);
-  sec('Panel',['Personaje (con tu mascota y montura), misión del grupo con la vida del jefe, resumen del establo, diarias de hoy con su racha y su color en Habitica, hábitos de hoy con lo pulsado en + y −, tareas pendientes, diarias cumplidas y experiencia de los últimos 14 días, y tu año de diarias. Toca una diaria o un hábito para ver su ficha.']);
+  sec('Panel',['Personaje (con tu mascota y montura), misión del grupo con la vida del jefe, resumen del establo, diarias de hoy con su racha y su color en Habitica, hábitos de hoy con lo pulsado en + y −, tareas pendientes, diarias cumplidas y experiencia de los últimos 14 días, y tu año de diarias. Toca una diaria o un hábito para ver su ficha.','Si tienes puntos de atributo sin asignar, sale arriba del todo un aviso dorado con cuántos son y en qué atributo ponerlos según tu objetivo de Equipamiento; además, la tarjeta del personaje lleva la etiqueta «+N puntos» y «Personaje» (en el móvil, «Más») un punto dorado. Se asignan en Habitica: menú de tu usuario → Estadísticas → «Puntos de atributo»; luego pulsa «Importar ahora» y el aviso desaparece.']);
   sec('Establo',['Qué huevos puedes eclosionar ya (con la poción y la mascota que sale), qué mascotas puedes convertir en montura con la comida que tienes y qué darle a cada una, primero las que comen su favorita y debajo las mágicas; cada una cuenta toda tu comida y el resumen dice para cuántas llega a la vez (la favorita suma 5 y la demás 2; a las de poción mágica cualquier comida les suma 5; a 50 es montura), el resumen de cuántas pueden crecer y cuánta comida sobra, las que ya tienen su montura (Habitica no deja alimentarlas), tu comida con la poción que prefiere cada una, tus huevos y pociones, y la colección de mascotas normales (9 huevos × 10 pociones).']);
   sec('Calendario, Estadísticas y Tablas',['Calendario: cada día con el color de lo cumplido; toca un día para ver el detalle.','Estadísticas y Tablas: los botones «Diarias» y «Hábitos» eligen qué se muestra (pulsa uno para quitarlo o añadirlo; pueden ir los dos, pero no ninguno) y el desplegable lista solo lo elegido.','Estadísticas: con «Todas las diarias y hábitos», experiencia ganada, horas a las que marcas, color de cada tarea en Habitica, rachas, cumplimiento por dificultad, por mes, por semana y por día de la semana, ranking, comparación, etiquetas y relaciones. Con un hábito, su ficha: puntuación, valor en Habitica a lo largo del tiempo, calendario, rachas, frecuencia y cumplimiento.','Tablas: resumen, meses, semanas, días de la semana, etiquetas, rachas, registros y relaciones; «Exportar CSV» para Excel (separador «;» y coma decimal).']);
   sec('Privacidad, créditos y licencias',['Hábitos es una app gratuita y no oficial: no tiene relación con Habitica ni con HabitRPG, Inc. Se ofrece tal cual, sin garantía; haz una copia de vez en cuando en Ajustes → Copias de seguridad → Exportar.',
@@ -5375,7 +5415,7 @@ window.__habitos={
   syncNow, get syncCfg(){ return syncCfg; }, fingerprint,
   mark(hid,d,v){ return commit('Marcado',()=>setLog(hid,d,v)); },   // solo para las pruebas: la interfaz no marca
   mdPlain, mdHTML:s=>{ const d=document.createElement('div'); d.append(mdFrag(s)); return d.innerHTML; },
-  openMoodDialog, maybeAskMood, moodDue, stableInfo, sellInfo, allPotions:()=>allMagicPotions(), pmStats:(id,a,b)=>pmStats(pmPair(id),a,b), habAlerts,
+  openMoodDialog, maybeAskMood, moodDue, stableInfo, sellInfo, allPotions:()=>allMagicPotions(), pmStats:(id,a,b)=>pmStats(pmPair(id),a,b), habAlerts, habPoints,
   habSync, get habRt(){ return habRt; }, get habCfg(){ return habCfg; }, scheduleText, habSchedule:t=>habSchedule(t).schedule, habDailyDays:t=>Object.fromEntries(habDailyDays(t).days), habHabitDays:t=>Object.fromEntries(habHabitDays(t).days), habDayOf, habOpenDay, dueFixed, normSchedule,
   setToday(s){ todayOverride=s||null; touch(); renderApp(); },
   async setState(json){ const st=normalizeState(json); if(!st) throw new Error('estado no válido'); state=st; undoStack.length=0; touch(); if(storeMode==='idb') await idbPut(DB_KEY,JSON.stringify(state)); else localStorage.setItem(LS_FALLBACK,JSON.stringify(state)); renderApp(); return true; },

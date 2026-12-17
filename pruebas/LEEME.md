@@ -33,6 +33,7 @@ Cada archivo imprime `N/N correctas`; si falla algo, las líneas `FALLO` dicen q
 | `test_monturas.py` | Establo: reparto de comida (mágicas, favoritas, mezcla, con montura, especiales) y su presentación en PC y móvil, con las de favorita primero (37) |
 | `test_simulador.py` | Establo contra un simulador independiente de Habitica (pieza a pieza): un establo como el de Carlos, 2000 al azar y, en establos pequeños, «a la vez» frente a todos los órdenes posibles (11) |
 | `test_personaje.py` | Personaje, equipamiento, misión (53) |
+| `test_puntos.py` | Aviso de puntos de atributo sin asignar: arriba del Panel y de Personaje, etiqueta, punto en la navegación, singular/plural, objetivo, oscuro (44) |
 | `test_animo.py` | Ventana del ánimo, día anterior, nota con emojis, ajustes (50) |
 | `test_api.py` | `X-Client` y llamadas automáticas espaciadas (3) |
 
