@@ -26,6 +26,7 @@ Usa la app en el **PC (Chrome)** y en el **móvil Android**, instalada como PWA.
 | — | **Normas de la API**: `X-Client` con el ID de Carlos; importación automática cada 10 min con llamadas espaciadas; apartado de privacidad, créditos y licencias; `THIRD_PARTY_NOTICES.md`. |
 | — | Atributos: la escala de las barras no cambia al quitar los buffs. |
 | — | **Revisión de seguridad** (diciembre de 2026): enlaces del Markdown comprobados con `new URL` (un `java&#9;script:` se colaba), CSV a salvo de fórmulas de Excel, vueltas de PBKDF2 del Gist acotadas y **política CSP** con huellas de los scripts (`pruebas/csp.py`). Prueba `test_seguridad.py`. |
+| — | **Segunda revisión** (18-12-2026): contraseña del Gist fuera de localStorage (llave AES no extraíble en IndexedDB, migración sin volver a escribirla), la app se detiene dentro de un iframe, service worker que solo guarda sus archivos (`habitos-v2`), `no-referrer`, prueba con secretos falsos de otras apps y **GitHub Actions** (`.github/workflows/seguridad.yml`). README con apartado «Seguridad». |
 
 ## Preferencias de Carlos
 

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <!-- Seguridad: solo se ejecuta el JavaScript de este archivo (por su huella) y solo se habla con Habitica y GitHub. Tras editar el JavaScript: python3 pruebas/csp.py --fix -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mYHrv9BNXmdSghSQXAtQOqmYZ2S68BmH29AlbtA/2AY=' 'sha256-tsnBdNtHpuuOgXgd5QTxbUjTwG/GcfkVdg/D49MlyR0='; style-src 'self' 'unsafe-inline'; img-src 'self' https://habitica-assets.s3.amazonaws.com https://s3.amazonaws.com/habitica-assets/; connect-src https://habitica.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-djcdDjZDuaapGQlCftNOM4oQBfFt2zX1pkwkAzFWorI=' 'sha256-Di4YkMbaNP2icsF1IknU7xtiBEuvwPwhnvbMePywmow='; style-src 'self' 'unsafe-inline'; img-src 'self' https://habitica-assets.s3.amazonaws.com https://s3.amazonaws.com/habitica-assets/; connect-src https://habitica.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f3f4ef">
 <meta name="description" content="Seguimiento de hábitos con rachas, pausas y estadísticas.">
@@ -11,7 +12,8 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Hábitos</title>
-<script>(function(){try{var u=JSON.parse(localStorage.getItem('habitos_v1_ui')||'{}'),t=u.theme;if(t!=='light'&&t!=='dark')t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;if(u.side==='closed')document.documentElement.classList.add('side-closed');var m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='dark'?'#121714':'#f3f4ef';}catch(e){}})();</script>
+<script>if(window.top!==window.self){document.documentElement.style.display='none';try{window.top.location.href=window.self.location.href;}catch(e){}}/* dentro de otra web (iframe): no se muestra, contra el «clickjacking» */
+(function(){try{var u=JSON.parse(localStorage.getItem('habitos_v1_ui')||'{}'),t=u.theme;if(t!=='light'&&t!=='dark')t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;if(u.side==='closed')document.documentElement.classList.add('side-closed');var m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='dark'?'#121714':'#f3f4ef';}catch(e){}})();</script>
 <style>
 :root{color-scheme:light;
   --paper:#f3f4ef;--panel:#fbfbf8;--ink:#1e2621;--ink-2:#3d4842;--muted:#626d66;--faint:#8f9891;--line:#dfe3da;--line-strong:#c5ccc1;
@@ -1131,6 +1133,8 @@ svg .gl0{stroke:var(--ink);stroke-width:1;opacity:.55}
 
 <script>
 'use strict';
+/* Dentro de un iframe de otra web, la app se detiene aquí: no lee nada guardado (ni el token) ni se conecta con nadie */
+if(window.top!==window.self) throw new Error('Hábitos no funciona dentro de otra web: ábrela directamente.');
 /* ================= Constantes ================= */
 const APP_VERSION='1.0.0';
 const DB_NAME='habitos_v1', DB_STORE='state', DB_KEY='main';
@@ -1832,6 +1836,32 @@ async function deriveKey(pass,salt,iter){
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   keyCache.id=id; keyCache.key=key; return key;
 }
+/* La contraseña de cifrado no se guarda: al sincronizar con ella se deriva la llave AES (no extraíble: ni la app puede leer sus bytes)
+   y se guarda esa llave en IndexedDB con la sal del Gist. Así en localStorage no queda nada que copiar para descifrar la copia de GitHub. */
+const SYNC_IDB_KEY='syncKey';
+let storedKey;   // undefined = sin leer; null = no hay
+async function loadStoredKey(){
+  if(storedKey!==undefined) return storedKey;
+  storedKey=null;
+  if(storeMode==='idb'){ try{ const v=await idbGet(SYNC_IDB_KEY); if(v&&v.key&&typeof v.salt==='string'&&v.key.extractable===false) storedKey=v; }catch(e){} }
+  return storedKey;
+}
+async function rememberKey(key,salt,iter){
+  storedKey={key,salt,iter};
+  if(storeMode==='idb'){ try{ await idbPut(SYNC_IDB_KEY,storedKey); }catch(e){} }
+}
+async function forgetKey(){ storedKey=null; keyCache.id=''; if(storeMode==='idb'){ try{ await idbPut(SYNC_IDB_KEY,null); }catch(e){} } }
+const needPass=()=>syncErr('password','Escribe otra vez la contraseña de cifrado en Ajustes → Sincronización (PC y móvil) y pulsa «Guardar cambios».');
+/* Llave para una sal: con la contraseña escrita en esta sesión o, si no, la guardada (si es de esa misma sal) */
+async function keyFor(saltB64,iter){
+  if(syncCfg.pass) return deriveKey(syncCfg.pass,b64d(saltB64),iter);
+  for(let i=0;i<2;i++){   // la segunda vez, releída de IndexedDB (otra pestaña pudo cambiarla)
+    const k=await loadStoredKey();
+    if(k&&k.salt===saltB64&&(k.iter||PBKDF2_ITER)===iter) return k.key;
+    storedKey=undefined;
+  }
+  throw needPass();
+}
 async function pipeBytes(u8,stream){
   const w=stream.writable.getWriter(); w.write(u8).catch(()=>{}); w.close().catch(()=>{});
   return new Uint8Array(await new Response(stream.readable).arrayBuffer());
@@ -1840,9 +1870,11 @@ async function encryptState(st,saltB64){
   const payload=Object.assign({app:'habitos',v:1,savedAt:nowIso()},syncPart(st));
   let bytes=te.encode(JSON.stringify(payload)), z=0;
   if(typeof CompressionStream==='function'){ try{ bytes=await pipeBytes(bytes,new CompressionStream('gzip')); z=1; }catch(e){ bytes=te.encode(JSON.stringify(payload)); z=0; } }
+  if(!saltB64&&!syncCfg.pass){ const k=await loadStoredKey(); if(k) saltB64=k.salt; else throw needPass(); }   // Gist nuevo sin contraseña escrita: la misma sal de la llave guardada
   const salt=saltB64?b64d(saltB64):crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
-  const key=await deriveKey(syncCfg.pass,salt,PBKDF2_ITER);
+  const key=await keyFor(b64e(salt),PBKDF2_ITER);
   const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(AAD)},key,bytes));
+  lastKey={key,salt:b64e(salt),iter:PBKDF2_ITER};
   return JSON.stringify({app:'habitos',v:1,kdf:'PBKDF2-SHA256',iter:PBKDF2_ITER,salt:b64e(salt),iv:b64e(iv),z,data:b64e(ct)});
 }
 async function decryptEnv(text){
@@ -1852,10 +1884,10 @@ async function decryptEnv(text){
   if(env.v!==1) throw syncErr('version','Los datos de GitHub los guardó una versión más nueva de la app. Cierra la app y ábrela de nuevo para actualizarla.');
   const iter=Number(env.iter)||PBKDF2_ITER;
   if(!Number.isInteger(iter)||iter<100000||iter>10000000) throw bad();   // ni tan pocas vueltas que debiliten la clave ni tantas que cuelguen la app
-  const key=await deriveKey(syncCfg.pass,b64d(env.salt),iter);
+  const key=await keyFor(env.salt,iter);
   let plain;
   try{ plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(env.iv),additionalData:te.encode(AAD)},key,b64d(env.data))); }
-  catch(e){ throw syncErr('password','La contraseña de cifrado no coincide con la de los datos guardados en GitHub.'); }
+  catch(e){ if(!syncCfg.pass){ await forgetKey(); throw needPass(); } throw syncErr('password','La contraseña de cifrado no coincide con la de los datos guardados en GitHub.'); }
   if(env.z){
     if(typeof DecompressionStream!=='function') throw syncErr('version','Este navegador no puede leer los datos comprimidos de GitHub. Actualiza Chrome.');
     plain=await pipeBytes(plain,new DecompressionStream('gzip'));
@@ -1863,8 +1895,10 @@ async function decryptEnv(text){
   let obj; try{ obj=JSON.parse(td.decode(plain)); }catch(e){ throw bad(); }
   const st=normalizeState({habits:obj.habits,logs:obj.logs,skips:obj.skips,moods:obj.moods,categories:obj.categories,tags:obj.tags,habitica:obj.habitica,deleted:obj.deleted});
   if(!st) throw bad();
+  lastKey={key,salt:env.salt,iter};
   return {st,salt:env.salt};
 }
+let lastKey=null;   // llave usada en la última lectura o escritura correcta del Gist
 
 /* ---- API de GitHub (Gists) ---- */
 async function gh(path,opts={}){
@@ -1913,12 +1947,13 @@ async function writeGist(id,content){
 function loadSyncCfg(){
   try{
     const c=JSON.parse(localStorage.getItem(SYNC_KEY));
-    if(c&&typeof c==='object'&&c.token&&c.pass) return {token:String(c.token),pass:String(c.pass),gistId:String(c.gistId||''),lastSync:validIso(c.lastSync)?c.lastSync:'',synced:!!c.synced};
+    if(c&&typeof c==='object'&&c.token) return {token:String(c.token),pass:c.pass?String(c.pass):'',gistId:String(c.gistId||''),lastSync:validIso(c.lastSync)?c.lastSync:'',synced:!!c.synced};
   }catch(e){}
   return null;
 }
 let syncCfg=loadSyncCfg();
-function saveSyncCfg(){ try{ if(syncCfg) localStorage.setItem(SYNC_KEY,JSON.stringify(syncCfg)); else localStorage.removeItem(SYNC_KEY); }catch(e){} }
+/* En localStorage solo el token de GitHub y el estado; la contraseña nunca */
+function saveSyncCfg(){ try{ if(syncCfg){ const {pass,...rest}=syncCfg; localStorage.setItem(SYNC_KEY,JSON.stringify(rest)); } else localStorage.removeItem(SYNC_KEY); }catch(e){} }
 const syncRt={busy:false,pending:false,timer:null,status:syncCfg?'ok':'off',err:null,halt:'',toastKind:''};
 let renderPending=false;
 function applyMerged(st){
@@ -1952,11 +1987,12 @@ async function syncNow(opts={}){
   if(syncRt.busy){ syncRt.pending=true; return {ok:false,busy:true}; }
   if(syncRt.halt&&!opts.force) return {ok:false};
   if(pendingSave()) await flush();
-  syncRt.busy=true; syncRt.halt=''; setSyncStatus('syncing');
+  syncRt.busy=true; syncRt.halt=''; setSyncStatus('syncing'); lastKey=null;
   let res={ok:true};
   try{
     const run=()=>syncCycle();
     if(navigator.locks&&navigator.locks.request) await navigator.locks.request('habitos_sync',run); else await run();
+    if(lastKey&&storeMode==='idb'){ await rememberKey(lastKey.key,lastKey.salt,lastKey.iter); syncCfg.pass=''; keyCache.id=''; }
     syncCfg.lastSync=nowIso(); saveSyncCfg(); syncRt.err=null; syncRt.toastKind='';
     setSyncStatus('ok');
   }catch(e){ res={ok:false,err:e}; handleSyncError(e,opts.quiet); }
@@ -1998,14 +2034,14 @@ async function activateSync(token,p1,p2){
     if((p1||'').length<8) return 'La contraseña de cifrado debe tener al menos 8 caracteres.';
     if(p1!==p2) return 'Las dos contraseñas no coinciden.';
   }
-  const pass=(p1||(prev?prev.pass:'')).normalize('NFC');
+  const pass=(p1||(prev?prev.pass:'')||'').normalize('NFC');   // vacía: se usa la llave guardada
   const sameAccount=prev&&prev.token===token;
   syncCfg={token,pass,gistId:sameAccount?prev.gistId:'',lastSync:'',synced:sameAccount?prev.synced:false};
   keyCache.id=''; syncRt.halt='';
   let r=await syncNow({force:true,quiet:true});
-  if(!r.ok&&r.err&&r.err.kind==='password'&&syncCfg.gistId&&
+  if(!r.ok&&r.err&&r.err.kind==='password'&&syncCfg.pass&&syncCfg.gistId&&
      confirm('La contraseña no coincide con la de los datos que ya hay en GitHub.\n\nSi es la primera vez o te equivocaste al crearla, puedes SOBRESCRIBIR esa copia con los datos de ESTE dispositivo (se perderá lo que solo estuviera en esa copia). ¿Sobrescribir?')){
-    try{ syncCfg.synced=true; syncCfg.lastSync=nowIso(); await writeGist(syncCfg.gistId,await encryptState(state,'')); saveSyncCfg(); syncRt.err=null; syncRt.halt=''; setSyncStatus('ok'); r={ok:true}; }
+    try{ syncCfg.synced=true; syncCfg.lastSync=nowIso(); lastKey=null; await writeGist(syncCfg.gistId,await encryptState(state,'')); if(lastKey&&storeMode==='idb'){ await rememberKey(lastKey.key,lastKey.salt,lastKey.iter); syncCfg.pass=''; keyCache.id=''; } saveSyncCfg(); syncRt.err=null; syncRt.halt=''; setSyncStatus('ok'); r={ok:true}; }
     catch(e){ r={ok:false,err:e}; }
   }
   if(r.ok){ saveSyncCfg(); showToast('✅ Sincronización activada',{timeout:4000}); startSyncTimer(); return ''; }
@@ -2014,7 +2050,7 @@ async function activateSync(token,p1,p2){
 }
 function disableSync(){
   if(!confirm('Se borrarán el token y la contraseña de este dispositivo y dejará de sincronizar.\n\nTus hábitos en este dispositivo y la copia cifrada en GitHub no se tocan. ¿Continuar?')) return;
-  clearTimeout(syncRt.timer); syncCfg=null; saveSyncCfg(); syncRt.err=null; syncRt.halt=''; keyCache.id=''; setSyncStatus('off'); renderApp();
+  clearTimeout(syncRt.timer); syncCfg=null; saveSyncCfg(); forgetKey(); syncRt.err=null; syncRt.halt=''; keyCache.id=''; setSyncStatus('off'); renderApp();
 }
 /* Sincroniza al abrir, al volver a la app, al recuperar la conexión y cada 3 minutos con la app a la vista */
 let syncTimer=null;
@@ -5388,7 +5424,7 @@ function renderHelp(v){
   sec('Establo',['Toca una de las cuatro tarjetas de arriba (eclosionables, monturas posibles, comidas, mascotas) y bajas directamente a su sección: «Puedes eclosionar», «Listas para ser montura», «Tu comida» o «Tu colección». Las mismas tarjetas del Panel abren el Establo en esa sección.','Qué huevos puedes eclosionar ya (con la poción y la mascota que sale), qué mascotas puedes convertir en montura con la comida que tienes y qué darle a cada una, primero las que comen su favorita y debajo las mágicas; cada una cuenta toda tu comida y el resumen dice para cuántas llega a la vez (la favorita suma 5 y la demás 2; a las de poción mágica cualquier comida les suma 5; a 50 es montura), el resumen de cuántas pueden crecer y cuánta comida sobra, las que ya tienen su montura (Habitica no deja alimentarlas), tu comida con la poción que prefiere cada una, tus huevos y pociones, y la colección de mascotas normales (9 huevos × 10 pociones).']);
   sec('Calendario, Estadísticas y Tablas',['Calendario: cada día con el color de lo cumplido; toca un día para ver el detalle.','Estadísticas y Tablas: los botones «Diarias» y «Hábitos» eligen qué se muestra (pulsa uno para quitarlo o añadirlo; pueden ir los dos, pero no ninguno) y el desplegable lista solo lo elegido.','Estadísticas: con «Todas las diarias y hábitos», experiencia ganada, horas a las que marcas, color de cada tarea en Habitica, rachas, cumplimiento por dificultad, por mes, por semana y por día de la semana, ranking, comparación, etiquetas y relaciones. Con un hábito, su ficha: puntuación, valor en Habitica a lo largo del tiempo, calendario, rachas, frecuencia y cumplimiento.','Tablas: resumen, meses, semanas, días de la semana, etiquetas, rachas, registros y relaciones; «Exportar CSV» para Excel (separador «;» y coma decimal).']);
   sec('Privacidad, créditos y licencias',['Hábitos es una app gratuita y no oficial: no tiene relación con Habitica ni con HabitRPG, Inc. Se ofrece tal cual, sin garantía; haz una copia de vez en cuando en Ajustes → Copias de seguridad → Exportar.',
-    ['Tus datos se guardan solo en este navegador. La app no tiene servidor ni estadísticas de uso: nadie más ve lo que anotas.','Solo salen de aquí hacia Habitica, para leer tu cuenta (el ID y el token van únicamente a habitica.com), y hacia tu propio Gist secreto de GitHub, cifrado, si activas la sincronización.','Como en cualquier web, GitHub (que aloja la app) y el servidor de imágenes de Habitica reciben la dirección IP de quien la abre.','El token da acceso completo a tu cuenta de Habitica y se guarda solo en este dispositivo, fuera de las copias. Si crees que alguien lo ha visto, regéneralo en habitica.com → Ajustes → API.','La vista Misión muestra datos de tus compañeros de grupo (nombre, clase, vida y golpes) que ya ves en Habitica; no salen de tu dispositivo.','Seguridad: la app solo ejecuta su propio código y solo se conecta con Habitica y GitHub, así que un texto con trampa (en una tarea de un desafío, un nombre o el chat del grupo) se ve como texto y no puede enviar tus datos a otra web. Los enlaces de las tareas solo se abren si son web (http o https) o de correo. Al exportar a CSV, los textos que empiezan por = + - o @ llevan un apóstrofo delante para que Excel no los tome como fórmulas.'],
+    ['Tus datos se guardan solo en este navegador. La app no tiene servidor ni estadísticas de uso: nadie más ve lo que anotas.','Solo salen de aquí hacia Habitica, para leer tu cuenta (el ID y el token van únicamente a habitica.com), y hacia tu propio Gist secreto de GitHub, cifrado, si activas la sincronización.','Como en cualquier web, GitHub (que aloja la app) y el servidor de imágenes de Habitica reciben la dirección IP de quien la abre.','El token da acceso completo a tu cuenta de Habitica y se guarda solo en este dispositivo, fuera de las copias. Si crees que alguien lo ha visto, regéneralo en habitica.com → Ajustes → API.','La vista Misión muestra datos de tus compañeros de grupo (nombre, clase, vida y golpes) que ya ves en Habitica; no salen de tu dispositivo.','Seguridad: la app solo ejecuta su propio código, solo se conecta con Habitica y GitHub, no lee nada de tus otras apps de la misma dirección y no funciona metida dentro de otra web, así que un texto con trampa (en una tarea de un desafío, un nombre o el chat del grupo) se ve como texto y no puede enviar tus datos a otra web. Los enlaces de las tareas solo se abren si son web (http o https) o de correo. Al exportar a CSV, los textos que empiezan por = + - o @ llevan un apóstrofo delante para que Excel no los tome como fórmulas.'],
     'Créditos: las imágenes de mascotas, objetos, equipo y jefes son de Habitica y se cargan desde sus servidores; su arte tiene licencia CC BY-NC-SA 3.0, que no permite el uso comercial. La lectura de Markdown adapta markdown-it y linkify-it, y los emojis vienen de markdown-it-emoji (licencia MIT, © Vitaly Puzrin y Alex Kocharin). El código de la app es público en github.com/Carlosmera10/habitos.']);
   sec('Ánimo del día',['Es lo único que se anota en la app. Cada día, a partir de la hora elegida en Ajustes (20:00 si no la cambias), aparece una ventana para elegir cómo fue el día, de «Muy mal» a «Muy bien», y escribir algo corto (admite emojis). Si el día anterior quedó sin anotar, te pregunta primero por ese. «Ahora no» lo deja para dentro de una hora.','En Estadísticas, al pulsar un día del calendario del ánimo ves el ánimo, la nota y lo que hiciste; desde ahí puedes cambiarlo. En Ajustes → «Ánimo del día» puedes dejar de anotarlo: entonces no pregunta y desaparece la estadística.']);
   sec('Personaje',['Atributos y habilidades: cada atributo con lo que aporta tu nivel (la mitad), los puntos que asignaste, el equipo, el bonus de clase (el equipo de tu clase cuenta doble) y los buffs de hoy, y qué efecto tiene. Las habilidades de tu clase salen con sus cifras según tus atributos y cuántas veces te llega el maná.',
@@ -5396,7 +5432,7 @@ function renderHelp(v){
   sec('Misión',['La batalla con el jefe: su vida, tu golpe pendiente (lo que le quitarás al cerrar tu día), quién pega más, la previsión de cuándo cae y lo que pasó cada día. Los golpes de cada uno salen del chat del grupo, donde Habitica los anota al cerrar el día de cada persona; el golpe pendiente de los demás no se puede ver.']);
   sec('Diarias con lista (cuotas)',['Una diaria con un solo día fijo (por ejemplo, semanal los domingos, mensual o anual) y 2 o más elementos en la lista se trata como una cuota: «3 de la lista por semana (cierra el domingo)». El ciclo va del día siguiente al anterior día fijo hasta el día fijo, incluido.',
     ['El ciclo se cumple si completas la lista o si marcas la diaria en Habitica, también si la marcas hasta 3 días después del día fijo (por ejemplo, el lunes con el recordatorio) o con «Registrar la actividad de ayer».','En los calendarios, el periodo cumplido sale en color claro y los días en que marcaste elementos de la lista, en oscuro; cuantos más elementos ese día, más oscuro. Un ciclo no cumplido marca en rojo su día fijo.','Habitica no guarda cuándo marcas cada elemento de la lista: se anota el día en que la app lo ve marcado. Para que el día sea exacto, abre la app (o pulsa «Importar ahora») el día que marques.','En ciclos antiguos, de los que Habitica solo guarda la diaria marcada, sale en oscuro el día en que se marcó y el periodo en claro.','Las listas de un solo elemento siguen como una diaria normal.']]);
-  sec('Sincronización y copias',['Ajustes → Sincronización guarda el historial cifrado en un Gist secreto de tu GitHub para tenerlo igual en el PC y en el móvil (mismo token y misma contraseña en los dos).','Ajustes → Copias de seguridad exporta un archivo JSON. No uses «Borrar datos del sitio» de Chrome: borraría también las otras apps publicadas en la misma dirección.']);
+  sec('Sincronización y copias',['Ajustes → Sincronización guarda el historial cifrado en un Gist secreto de tu GitHub para tenerlo igual en el PC y en el móvil (mismo token y misma contraseña en los dos). La contraseña no se guarda tal cual: se convierte en una llave que no se puede copiar del dispositivo. Si la cambias en otro dispositivo, aquí te la pedirá de nuevo.','Ajustes → Copias de seguridad exporta un archivo JSON. No uses «Borrar datos del sitio» de Chrome: borraría también las otras apps publicadas en la misma dirección.']);
   sec('Instalar',['PC (Chrome): icono de instalar de la barra de direcciones o menú ⋮ → «Transmitir, guardar y compartir» → «Instalar página como aplicación…».','Android (Chrome): menú ⋮ → «Instalar aplicación» (o «Añadir a la pantalla de inicio» → «Instalar»).']);
   v.append(c);
   v.append(habFreqGuide());

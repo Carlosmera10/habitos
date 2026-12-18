@@ -102,6 +102,29 @@ with sync_playwright() as p:
     pa.evaluate(f"{H}.syncNow()"); pb.evaluate(f"{H}.syncNow()"); pa.evaluate(f"{H}.syncNow()")
     fa = pa.evaluate(f"{H}.fingerprint({H}.state)"); fb = pb.evaluate(f"{H}.fingerprint({H}.state)")
     check("cambios en los dos dispositivos: se fusionan y quedan iguales", fa == fb and pb.evaluate(f"{H}.state.habits.find(x=>x.id==='h1').name") == "Agua (PC)" and pa.evaluate(f"!!{H}.state.logs.find(l=>l.habitId==='h5'&&l.date==='2026-11-17')"), (fa, fb))
+    # La contraseña no se guarda: solo una llave AES no extraíble en IndexedDB
+    for pg_, n in [(pa, "A"), (pb, "B")]:
+        ls = pg_.evaluate("JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k=>[k,localStorage.getItem(k)])))")
+        check(f"{n}: la contraseña no está en localStorage", "contraseña-larga" not in ls and '"pass"' not in ls, ls[:200])
+        key = pg_.evaluate("""()=>new Promise(res=>{ const r=indexedDB.open('habitos_v1'); r.onsuccess=()=>{ const q=r.result.transaction('state').objectStore('state').get('syncKey'); q.onsuccess=()=>{ const v=q.result; res(v?{ext:v.key.extractable,alg:v.key.algorithm.name,usages:v.key.usages,salt:typeof v.salt,str:JSON.stringify(v)}:null); }; }; })""")
+        check(f"{n}: llave AES-GCM no extraíble en IndexedDB", key and key["ext"] is False and key["alg"] == "AES-GCM" and sorted(key["usages"]) == ["decrypt", "encrypt"] and "contraseña" not in key["str"], key)
+        exp = pg_.evaluate("""async()=>{ const r=indexedDB.open('habitos_v1'); await new Promise(x=>r.onsuccess=x); const v=await new Promise(x=>{ const q=r.result.transaction('state').objectStore('state').get('syncKey'); q.onsuccess=()=>x(q.result); }); try{ await crypto.subtle.exportKey('raw',v.key); return 'exportada'; }catch(e){ return 'no'; } }""")
+        check(f"{n}: la llave no se puede sacar (exportKey falla)", exp == "no", exp)
+    # Al reabrir, sigue sincronizando sin pedir la contraseña
+    pa.reload(); pa.wait_for_function("() => (window.__habitos && window.__habitos.state)"); pa.wait_for_timeout(2500)   # deja acabar la sincronización del arranque
+    pa.evaluate(f"{H}.mark('h2','2026-11-17',1)")
+    r = pa.evaluate(f"{H}.syncNow().then(r=>!!r.ok)"); pb.evaluate(f"{H}.syncNow()")
+    check("A reabierta: sincroniza con la llave guardada", r and pb.evaluate(f"!!{H}.state.logs.find(l=>l.habitId==='h2'&&l.date==='2026-11-17')"))
+    # Migración: un dispositivo con la contraseña guardada como antes la cambia por la llave sin pedir nada
+    D, pd = new()
+    pd.evaluate("localStorage.setItem('habitos_v1_sync', JSON.stringify({token:'%s',pass:'contraseña-larga',gistId:'g1',synced:false}))" % TOKEN)
+    pd.reload(); pd.wait_for_function("() => (window.__habitos && window.__habitos.state)"); pd.wait_for_timeout(2500)
+    r = pd.evaluate(f"{H}.syncNow().then(r=>!!r.ok)")
+    check("migración: sincroniza con la contraseña antigua", r)
+    check("migración: la contraseña desaparece de localStorage", "contraseña-larga" not in pd.evaluate("localStorage.getItem('habitos_v1_sync')"), pd.evaluate("localStorage.getItem('habitos_v1_sync')"))
+    pd.reload(); pd.wait_for_function("() => (window.__habitos && window.__habitos.state)"); pd.wait_for_timeout(2500)
+    check("migración: después sigue sincronizando sin ella", pd.evaluate(f"{H}.syncNow().then(r=>!!r.ok)"))
+    check("sin errores (D)", not pd.errs, pd.errs); D.close()
     # Contraseña incorrecta en un tercer dispositivo
     C, pc = new()
     settings(pc, False)

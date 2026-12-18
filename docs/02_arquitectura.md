@@ -5,7 +5,8 @@
 | Archivo | Qué es |
 |---|---|
 | `index.html` | Toda la app (≈5.300 líneas): HTML, CSS y JavaScript en un solo archivo. |
-| `sw.js` | Service worker: primero red (`no-store`), caché solo sin conexión. `CACHE = "habitos-v1"`: subirlo si cambia `sw.js`. |
+| `sw.js` | Service worker: primero red (`no-store`), caché solo sin conexión y solo de los archivos de `FILES`. `CACHE = "habitos-v2"`: subirlo si cambia `sw.js`. |
+| `.github/workflows/seguridad.yml` | GitHub Actions: CSP, `test_seguridad.py` y `test_sin_conexion.py` en cada cambio (y a mano). |
 | `app.webmanifest`, `icon-192.png`, `icon-512.png` | Instalación como PWA. |
 | `README.md` | Funcionamiento detallado, instalación, datos, sincronización, Habitica, privacidad. |
 | `THIRD_PARTY_NOTICES.md` | Arte de Habitica (CC BY-NC-SA 3.0) y licencias MIT de markdown-it, linkify-it y markdown-it-emoji. |
@@ -69,7 +70,8 @@ Programaciones (`normSchedule`): `daily`, `weekdays {days, every}`, `monthDays {
 |---|---|
 | `habitos_v1_hab` | `{userId, token, lastPull, snap}`: credenciales de Habitica y la última instantánea (`habSnap`) para ver el panel sin conexión. |
 | `habitos_v1_habnames2` | Catálogo de `/content?language=es` (30 días): nombres, valores de venta, jefes, equipo (`gear`), habilidades (`spells`). |
-| `habitos_v1_sync` | Token de GitHub y contraseña de cifrado del Gist. |
+| `habitos_v1_sync` | Token de GitHub y estado de la sincronización. La contraseña **no** (si queda una de versiones antiguas, se usa una vez y se borra). |
+| IndexedDB `habitos_v1` → `syncKey` | Llave AES-GCM **no extraíble** derivada de la contraseña, con la sal y las vueltas del Gist. |
 | `habitos_v1_ui` | Preferencias de interfaz. |
 | `habitos_v1_moodask` | «Ahora no» del ánimo por día. |
 

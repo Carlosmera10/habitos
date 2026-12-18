@@ -1,4 +1,4 @@
-"""Seguridad: política CSP, enlaces del Markdown, textos maliciosos de Habitica en todas las vistas, token fuera de copias y CSV seguro para Excel."""
+"""Seguridad: política CSP, secretos de otras apps del dominio, iframe, enlaces del Markdown, textos maliciosos de Habitica en todas las vistas, token fuera de copias y CSV seguro para Excel."""
 import json, os, re, sys, copy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -85,6 +85,33 @@ def evil_route(route):
 
 OUT = []
 def outside(route): OUT.append(route.request.url); return route.fulfill(status=200, body="x")
+
+# Secretos falsos de otras apps del mismo dominio (carlosmera10.github.io): Hábitos no debe leerlos nunca
+VAC_PASS = "VACACIONES-contraseña-FALSA-7731"
+OTHER_LS = {"vacaciones_v1_pass": VAC_PASS, "vacaciones_v1_sync": json.dumps({"token": "ghp_FALSO_VACACIONES", "pass": VAC_PASS}),
+            "recetario_v1": "datos de otra app", "habitosX_trampa": VAC_PASS}
+SPY = """(()=>{ const log=window.__spy={get:[],set:[],enumerate:0,idb:[],caches:[]};
+  const g=Storage.prototype.getItem, s=Storage.prototype.setItem, k=Storage.prototype.key, r=Storage.prototype.removeItem;
+  Storage.prototype.getItem=function(x){ log.get.push(String(x)); return g.call(this,x); };
+  Storage.prototype.setItem=function(x,v){ log.set.push(String(x)); return s.call(this,x,v); };
+  Storage.prototype.removeItem=function(x){ log.set.push(String(x)); return r.call(this,x); };
+  Storage.prototype.key=function(i){ log.enumerate++; return k.call(this,i); };
+  const o=IDBFactory.prototype.open; IDBFactory.prototype.open=function(n,...a){ log.idb.push(String(n)); return o.call(this,n,...a); };
+  if(IDBFactory.prototype.databases){ const d=IDBFactory.prototype.databases; IDBFactory.prototype.databases=function(){ log.enumerate++; return d.call(this); }; }
+  if(window.caches){ const ck=CacheStorage.prototype.keys, co=CacheStorage.prototype.open; CacheStorage.prototype.keys=function(){ log.enumerate++; return ck.call(this); }; CacheStorage.prototype.open=function(n){ log.caches.push(String(n)); return co.call(this,n); }; }
+})()"""
+GH_TOKEN = "github_pat_PRUEBA_SEGURIDAD"; GISTS = {}
+def gh_route(route):
+    req = route.request; path = req.url.split("api.github.com", 1)[1]; m = req.method
+    hdr = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept", "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS"}
+    if m == "OPTIONS": return route.fulfill(status=204, headers=hdr)
+    if req.headers.get("authorization") != "Bearer " + GH_TOKEN: return route.fulfill(status=401, headers=hdr, json={})
+    if m == "GET" and path.startswith("/gists?"): return route.fulfill(status=200, headers=hdr, json=[{"id": k, "created_at": "2026-11-17T10:00:00Z", "files": {"habitos-sync.json": {}}} for k in GISTS])
+    mm = re.match(r"^/gists/([^/?]+)$", path)
+    if mm and m == "GET": return route.fulfill(status=200, headers=hdr, json={"id": mm.group(1), "files": {"habitos-sync.json": {"content": GISTS[mm.group(1)], "truncated": False}}})
+    if mm and m == "PATCH": GISTS[mm.group(1)] = json.loads(req.post_data)["files"]["habitos-sync.json"]["content"]; return route.fulfill(status=200, headers=hdr, json={"id": mm.group(1)})
+    if path == "/gists" and m == "POST": GISTS["g1"] = json.loads(req.post_data)["files"]["habitos-sync.json"]["content"]; return route.fulfill(status=201, headers=hdr, json={"id": "g1"})
+    return route.fulfill(status=404, headers=hdr, json={})
 
 VIEWS = ["today", "character", "quest", "stable", "calendar", "stats", "tables", "settings", "help"]
 WATCH = """(()=>{ window.__csp=[]; document.addEventListener('DOMContentLoaded',()=>{ window.__orig=new Set(document.scripts); }); document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective+' '+(e.blockedURI||'')));
@@ -206,6 +233,71 @@ with sync_playwright() as p:
     check("CSV: se conserva el texto con un apóstrofo delante", "'=HYPERLINK" in allcsv and "'+SUMA" in allcsv and "'@SUM(A1)" in allcsv and "'-2+3" in allcsv, allcsv[:400])
     check("CSV: lo normal no cambia", "Normal" in allcsv and "'Normal" not in allcsv and "texto normal" in allcsv)
     check("CSV: sin violaciones de CSP", pg.evaluate("window.__csp") == [])
+    ctx.close()
+    # ---------- 7. Secretos falsos: token de Habitica y contraseña de «Vacaciones» ----------
+    W.clear(); W.update(evil_world()); CALLS.clear(); OUT.clear(); GISTS.clear()
+    ctx = b.new_context(timezone_id="Europe/Madrid", locale="es-ES", viewport={"width": 1440, "height": 900}, accept_downloads=True)
+    ctx.route("https://habitica.com/**", evil_route); ctx.route("https://habitica-assets.s3.amazonaws.com/**", asset_route); ctx.route("https://s3.amazonaws.com/**", asset_route)
+    ctx.route("https://api.github.com/**", gh_route); ctx.route("https://example.com/**", outside); ctx.route("https://evil.test/**", outside)
+    ctx.add_init_script(WATCH); ctx.add_init_script(SPY)
+    REQS = []
+    ctx.on("request", lambda r: REQS.append((r.url, r.method, json.dumps(r.headers), r.post_data or "")))
+    pg = ctx.new_page(); pg.clock.set_fixed_time(dt.datetime.fromtimestamp(W["now"] / 1000, UTC))
+    pg.errs = []; pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+    pg.goto(URL); pg.wait_for_function("() => (window.__habitos && window.__habitos.state)")
+    pg.evaluate("""([ls,pass])=>new Promise(res=>{ for(const [k,v] of Object.entries(ls)) localStorage.setItem(k,v);
+        const r=indexedDB.open('vacaciones_v1',1); r.onupgradeneeded=()=>r.result.createObjectStore('s'); r.onsuccess=()=>{ const tx=r.result.transaction('s','readwrite'); tx.objectStore('s').put({pass},'clave'); tx.oncomplete=()=>{ r.result.close(); res(); }; }; })""", [OTHER_LS, VAC_PASS])
+    pg.evaluate("()=>caches.open('vacaciones-v1').then(c=>c.put('/vacaciones/secreto',new Response('%s')))" % VAC_PASS)
+    res = connect(pg)
+    check("secretos: Hábitos importa con el token de Habitica falso", res["ok"], res)
+    for v in VIEWS: view(pg, v)
+    # sincronización con GitHub (simulado) y exportaciones
+    view(pg, "settings")
+    box = pg.locator("#syncBox")
+    box.get_by_label("Token de GitHub").fill(GH_TOKEN); box.get_by_label("Contraseña de cifrado").fill("contraseña-de-prueba"); box.get_by_label("Repite la contraseña").fill("contraseña-de-prueba")
+    box.get_by_role("button", name=re.compile("Activar sincronización")).click()
+    pg.wait_for_function("() => (!document.querySelector('#syncBox [data-k=act]').disabled)", timeout=60000); pg.wait_for_timeout(300)
+    check("secretos: la sincronización funciona", GISTS.get("g1"), box.inner_text()[:200])
+    exp = pg.evaluate(f"JSON.stringify({H}.exportData())")
+    spy = pg.evaluate("window.__spy")
+    others = [k for k in spy["get"] + spy["set"] if not k.startswith("habitos_v1_")]
+    check("secretos: no lee ni escribe claves de otras apps en localStorage", not others, sorted(set(others)))
+    check("secretos: no recorre las claves de localStorage, IndexedDB ni la caché", spy["enumerate"] == 0, spy["enumerate"])
+    check("secretos: solo abre su propia base de datos (habitos_v1)", set(spy["idb"]) <= {"habitos_v1"}, spy["idb"])
+    check("secretos: solo abre su propia caché", all(c.startswith("habitos-") for c in spy["caches"]), spy["caches"])
+    page_text = pg.evaluate("document.documentElement.outerHTML")
+    check("secretos: la contraseña de Vacaciones no aparece en pantalla", VAC_PASS not in page_text)
+    check("secretos: el token de Habitica no aparece en pantalla", TOK not in page_text)
+    check("secretos: ni la contraseña de Vacaciones ni el token de Habitica en lo exportado", VAC_PASS not in exp and TOK not in exp)
+    check("secretos: ni en la copia del Gist", GISTS.get("g1") and VAC_PASS not in GISTS["g1"] and TOK not in GISTS["g1"] and "contraseña-de-prueba" not in GISTS["g1"])
+    leaks = [u for (u, m_, h, d) in REQS if (VAC_PASS in u + h + d) or ("ghp_FALSO_VACACIONES" in u + h + d)]
+    check("secretos: la contraseña de Vacaciones no sale en ninguna petición", not leaks, leaks[:3])
+    tok_where = sorted(set(re.match(r"https?://[^/]+", u).group(0) for (u, m_, h, d) in REQS if TOK in u + h + d))
+    check("secretos: el token de Habitica solo viaja a habitica.com", tok_where == ["https://habitica.com"], tok_where)
+    check("secretos: el token de Habitica va en la cabecera, nunca en la dirección", not [u for (u, *_ ) in REQS if TOK in u])
+    gh_where = sorted(set(re.match(r"https?://[^/]+", u).group(0) for (u, m_, h, d) in REQS if GH_TOKEN in u + h + d))
+    check("secretos: el token de GitHub solo viaja a api.github.com", gh_where == ["https://api.github.com"], gh_where)
+    hosts = sorted(set(re.match(r"https?://[^/]+", u).group(0) for (u, *_ ) in REQS))
+    check("conexiones: solo la app, Habitica (API e imágenes) y GitHub", set(hosts) <= {"http://localhost:8765", "https://habitica.com", "https://habitica-assets.s3.amazonaws.com", "https://s3.amazonaws.com", "https://api.github.com"}, hosts)
+    lsdump = pg.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
+    check("contraseña de cifrado: no queda en localStorage", "contraseña-de-prueba" not in lsdump)
+    check("secretos: sin errores de JavaScript ni violaciones de CSP", not pg.errs and pg.evaluate("window.__csp") == [], (pg.errs[:2], pg.evaluate("window.__csp")[:3]))
+    ctx.close()
+
+    # ---------- 8. Dentro de otra web (iframe): ni se muestra ni arranca ----------
+    b.close()   # Chrome bloquea que una web meta en un iframe otra de la red local: se abre otro sin ese bloqueo
+    b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox", "--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests"])
+    ctx = b.new_context(viewport={"width": 1000, "height": 700})
+    # otra «web» (otro origen: 127.0.0.1 en lugar de localhost) que mete la app en un iframe
+    ctx.route("http://127.0.0.1:8765/marco.html", lambda r: r.fulfill(status=200, content_type="text/html", body=f'<!doctype html><h1>Web ajena</h1><iframe id="f" src="{URL}" width="900" height="500"></iframe>'))
+    ctx.add_init_script(SPY)
+    pg = ctx.new_page(); pg.goto("http://127.0.0.1:8765/marco.html"); pg.wait_for_timeout(2500)
+    fr = [f for f in pg.frames if f != pg.main_frame][0]
+    check("iframe: la app se ha cargado de verdad en el marco", fr.url.startswith(URL.split("?")[0]), fr.url)
+    st = fr.evaluate("()=>({display:getComputedStyle(document.documentElement).display, started:!!(window.__habitos&&window.__habitos.state), hab:(window.__spy.get||[]).includes('habitos_v1_hab')})")
+    check("iframe: la app no se ve dentro de otra web", st["display"] == "none", st)
+    check("iframe: la app no arranca ni lee el token", not st["started"] and not st["hab"], st)
+    pg.screenshot(path=f"{SHOTS}/seguridad_iframe.png")
     ctx.close()
     b.close()
 

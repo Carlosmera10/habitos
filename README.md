@@ -64,7 +64,7 @@ En **Ajustes y avisos → Sincronización (PC y móvil)**, con los pasos para cr
 3. Repite en el otro dispositivo con el mismo token y la misma contraseña.
 
 - Los datos se guardan en un **Gist secreto** propio (`habitos-sync.json`, distinto del del Revisor), **cifrados** en el navegador (PBKDF2-SHA256 de 600 000 vueltas + AES-GCM de 256 bits, con compresión previa).
-- El token y la contraseña se guardan **solo en el `localStorage` de cada dispositivo** (`habitos_v1_sync`) y nunca entran en las copias.
+- El token de GitHub se guarda **solo en el `localStorage` de cada dispositivo** (`habitos_v1_sync`). La **contraseña no se guarda**: la primera vez que sincroniza se convierte en una llave AES **no extraíble** que queda en IndexedDB (`habitos_v1`, clave `syncKey`) junto con la sal del Gist. Nada de esto entra en las copias. Si en otro dispositivo se cambia la contraseña o se sobrescribe la copia, este pedirá la contraseña otra vez.
 - Se sincroniza al abrir la app, unos segundos después de cada cambio, al volver a la app o recuperar la conexión, y cada 3 minutos.
 - **Fusión elemento a elemento**: en cada hábito, registro, pausa, categoría y etiqueta gana la versión más reciente; los borrados se anotan (180 días) para que no reaparezcan. Un dispositivo recién estrenado adopta lo que hay en GitHub.
 - **No se sincronizan** los ajustes ni la interfaz de cada dispositivo.
@@ -107,13 +107,38 @@ Las pruebas automáticas están en [`pruebas/`](pruebas/LEEME.md) y los document
 
 Ganchos en `window.__habitos`: `state`, `normalizeState`, `normalizeItem`, `isDue`, `isScheduled`, `scoreSeries`, `scoreAt`, `relations`, `weekdayRates`, `buildTable`, `dayGlobal`, `habitDay`, `monthCompliance`, `globalCompliance`, `computeStreaks`, `computeStats`, `compliance`, `unitsOf`, `mergeStates`, `undo`, `exportData`, `parseNum`, `syncNow`, `fingerprint`, `habSync`, `habRt`, `stableInfo`, `pmStats`, `habAlerts`, `habSchedule`, `habDailyDays`, `habHabitDays`, `dueFixed`, `normSchedule`, `mark(id, fecha, valor)` (solo para pruebas), `setToday(fecha)` (fija «hoy») y `setState(json)` (escribe en IndexedDB y repinta). Con `?nosw` en la dirección no se registra el service worker.
 
+## Seguridad
+
+Todas las apps de `carlosmera10.github.io` comparten el almacenamiento del navegador (localStorage, IndexedDB y caché), así que «Hábitos» tiene que ser segura también por las demás. Revisión completa en diciembre de 2026.
+
+| Qué | Cómo está |
+|---|---|
+| Textos de fuera (Habitica, copias importadas, Gist, lo que escribes) | Siempre como texto (`textContent`), nunca `innerHTML`. Markdown con un intérprete propio que no inserta HTML. |
+| Enlaces | Solo `http`, `https` o `mailto`, comprobados con `new URL` (que quita tabuladores y saltos de línea como el navegador); se abren en otra pestaña con `noopener noreferrer`. |
+| Política CSP (`<meta>`) | Solo se ejecutan los dos `<script>` de `index.html` por su huella SHA-256 (sin `unsafe-inline` ni `eval`). Conexiones solo a `habitica.com`, `api.github.com` y `gist.githubusercontent.com`; imágenes solo de la app y de Habitica; sin formularios, `<base>` ni objetos. **Tras cambiar el JavaScript: `python3 pruebas/csp.py --fix`** (si no, la app no arranca). |
+| Dentro de otra web (iframe) | La app se oculta y se detiene antes de leer nada. (GitHub Pages no permite la cabecera `frame-ancestors`, por eso se hace en JavaScript.) |
+| Token de Habitica | Solo en `localStorage` (`habitos_v1_hab`); solo viaja a `habitica.com`, en la cabecera `x-api-key`. Nunca en el código, las copias, lo exportado ni el Gist. |
+| Token de GitHub | Permiso mínimo: token *fine-grained* con solo «Gists: Read and write» y fecha de caducidad. Solo viaja a `api.github.com`. |
+| Contraseña de cifrado | No se guarda: llave AES-GCM no extraíble en IndexedDB. El Gist va cifrado (PBKDF2-SHA256, 600 000 vueltas, AES-GCM 256). |
+| Qué lee del navegador | Solo sus claves: `habitos_v1_ui`, `habitos_v1_hab`, `habitos_v1_sync`, `habitos_v1_habnames2`, `habitos_v1_moodask`, `habitos_v1_state` (solo si falla IndexedDB), la base `habitos_v1` y la caché `habitos-v2`. No recorre ni lee las de otras apps. |
+| Service worker | Solo guarda en su caché (`habitos-…`) los archivos de la app (`index.html`, manifiesto, iconos); solo borra sus cachés antiguas. |
+| Exportar CSV | Los textos que empiezan por `=`, `+`, `-`, `@` o tabulador llevan un apóstrofo delante (Excel no los toma como fórmula). |
+| Código de terceros | Nada se carga de otras webs (ni CDN ni Google Fonts): fuentes del sistema y adaptaciones de markdown-it, linkify-it y markdown-it-emoji incrustadas (MIT). Solo las imágenes de Habitica vienen de su servidor. |
+| Información a terceros | `no-referrer`: Habitica y su servidor de imágenes no reciben desde qué página se les llama. |
+| Historial de git | Revisado: sin tokens ni contraseñas (solo el ID de `X-Client`, que no es secreto, y datos de prueba falsos). |
+
+**Prueba automática**: `pruebas/test_seguridad.py` y `pruebas/test_sin_conexion.py` se ejecutan solas en GitHub en cada cambio (pestaña **Actions → Seguridad**; también a mano con **Run workflow**). Dejan en el navegador un token de Habitica falso, una contraseña falsa de otra app («Vacaciones») y datos de otras apps, recorren todas las vistas con un Habitica lleno de textos con trampa, sincronizan y exportan, y comprueban que nada se ejecuta, que no se lee nada de otras apps y que los secretos no salen a ningún sitio indebido.
+
+**Riesgos que no se pueden arreglar desde la app**
+- Otra app del mismo dominio con un fallo podría leer `habitos_v1_hab` y usar la llave de sincronización mientras está abierta (la llave no se puede copiar, pero sí usar). Cada app del dominio tiene que ser igual de cuidadosa.
+- Quien entre en la cuenta de GitHub de Carlos podría cambiar el código: verificación en dos pasos activada.
+- Quien use el móvil o el PC con la app abierta ve los datos.
+- El token de Habitica da acceso completo a la cuenta (Habitica no tiene tokens con menos permisos). Si se sospecha algo: habitica.com → Ajustes → API → generar uno nuevo.
+
 ## Privacidad y avisos
 
 - La app no tiene servidor ni estadísticas de uso: los datos de cada persona se guardan en su navegador (IndexedDB `habitos_v1`). Solo salen hacia Habitica (lecturas con su ID y token) y, si se activa la sincronización, hacia su propio Gist secreto de GitHub, cifrado.
 - El token de Habitica se guarda en `localStorage` (`habitos_v1_hab`), fuera de las copias y de los archivos exportados.
-- **Seguridad**: una política CSP (`<meta http-equiv="Content-Security-Policy">`) solo deja ejecutar los dos `<script>` de `index.html` (por su huella SHA-256) y solo deja conectar con `habitica.com`, `api.github.com` y `gist.githubusercontent.com`; las imágenes, solo de la app y de Habitica. Así, aunque un texto de Habitica (tareas de desafíos, nombres, chat) intentara colar código, no se ejecutaría ni podría enviar el token a otra web. **Después de cambiar el JavaScript hay que ejecutar `python3 pruebas/csp.py --fix`**, o la app no arranca (lo comprueba `test_seguridad.py`).
-- Los enlaces del Markdown solo se crean si el navegador los entiende como `http`, `https` o `mailto` (se comprueba con `new URL`, que quita tabuladores y saltos de línea igual que el navegador). En el CSV, los textos que empiezan por `=`, `+`, `-`, `@` o un tabulador llevan un apóstrofo delante para que Excel no los ejecute como fórmula.
-- Límite conocido: todas las apps de `carlosmera10.github.io` comparten `localStorage`; un fallo en otra de ellas podría leer el token. Si se sospecha, regenerar el token en habitica.com → Ajustes → API.
 - La cabecera `X-Client` lleva el ID de usuario de Habitica del autor (`HAB_CREATOR_ID`) y `habitos`, como piden las normas de la API. Las importaciones automáticas (cada 10 minutos con la app a la vista, o al volver a ella si hace más de 5) espacian las llamadas 2,5 s.
 - App gratuita y no oficial, sin relación con Habitica. Arte de Habitica con licencia CC BY-NC-SA 3.0 y código adaptado de markdown-it, linkify-it y markdown-it-emoji (MIT): véase [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

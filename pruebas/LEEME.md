@@ -24,7 +24,7 @@ Cada archivo imprime `N/N correctas`; si falla algo, las líneas `FALLO` dicen q
 | Archivo | Qué comprueba (correctas a 1-12-2026) |
 |---|---|
 | `test_core.py` | Programaciones, cumplimiento, rachas, casos límite (24) |
-| `test_sync.py` | Fusión y sincronización con el Gist simulado (20) — usa `datos.py` |
+| `test_sync.py` | Fusión y sincronización con el Gist simulado; la contraseña no se guarda (llave no extraíble) y migración (31) — usa `datos.py` |
 | `test_fase2.py`, `test_fase3.py`, `test_fase4.py` | Calendario, estadísticas, tablas, cálculos (12, 11, 15) |
 | `test_panel.py` | Mundo de Habitica simulado: conexión, importación, historial, etiquetas, experiencia, establo, Markdown, solo lecturas, estadísticas, ajustes, 429, móvil (94). Los demás reutilizan su mundo (`exec` de la parte de arriba). |
 | `test_listas.py` | Diarias con lista como cuota por ciclo (29) |
@@ -37,7 +37,8 @@ Cada archivo imprime `N/N correctas`; si falla algo, las líneas `FALLO` dicen q
 | `test_puntos.py` | Aviso de puntos de atributo sin asignar: arriba del Panel y de Personaje, etiqueta, punto en la navegación, singular/plural, objetivo, oscuro (44) |
 | `test_animo.py` | Ventana del ánimo, día anterior, nota con emojis, ajustes (50) |
 | `test_api.py` | `X-Client` y llamadas automáticas espaciadas (3) |
-| `test_seguridad.py` | CSP (huellas al día, qué bloquea), enlaces peligrosos del Markdown, un Habitica con textos maliciosos en todas las vistas (PC y móvil), token fuera de copias y almacenamiento, CSV a salvo de fórmulas (49) |
+| `test_seguridad.py` | CSP (huellas al día, qué bloquea), enlaces peligrosos del Markdown, un Habitica con textos maliciosos en todas las vistas (PC y móvil), token fuera de copias y almacenamiento, CSV a salvo de fórmulas; secretos falsos (token de Habitica, contraseña de «Vacaciones», datos de otras apps en localStorage, IndexedDB y caché): no se leen ni salen; la app dentro de un iframe no arranca (69). También en GitHub Actions. |
+| `test_sin_conexion.py` | Service worker: uso sin conexión, solo guarda archivos propios, caché `habitos-v2`, no toca cachés de otras apps (11). También en GitHub Actions. |
 
 El simulador de Habitica de `test_panel.py` comprueba que **toda** llamada lleve `x-client` = `9c7f051c-08f8-4eab-b3a7-d194cb165944-habitos` (si no, responde 400) y registra cualquier escritura (`posts()` debe quedar vacío).
 

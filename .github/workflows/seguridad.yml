@@ -1,0 +1,53 @@
+# Prueba de seguridad de Hábitos: se ejecuta sola en cada cambio y también a mano
+# (GitHub → pestaña «Actions» → «Seguridad» → «Run workflow»).
+name: Seguridad
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seguridad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar Playwright (usa el Chrome que ya trae GitHub)
+        run: pip install playwright
+      - name: Huellas de la CSP al día
+        run: python3 pruebas/csp.py
+      - name: Servir la app en local
+        run: |
+          python3 -m http.server 8765 >/tmp/servidor.log 2>&1 &
+          sleep 2
+          curl -sf http://localhost:8765/index.html >/dev/null
+      - name: Pruebas de seguridad y sin conexión
+        env:
+          CHROME: /usr/bin/google-chrome
+          SHOTS: /tmp/habitos_capturas
+        run: |
+          fallo=0
+          for t in test_seguridad.py test_sin_conexion.py; do
+            echo "::group::$t"
+            python3 "pruebas/$t" 2>&1 | tee "/tmp/$t.log"
+            echo "::endgroup::"
+            ultima=$(tail -1 "/tmp/$t.log")
+            echo "$t: $ultima"
+            if [[ "$ultima" =~ ^([0-9]+)/([0-9]+)\ correctas$ ]] && [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]; then :; else echo "::error::$t ha fallado: $ultima"; fallo=1; fi
+          done
+          exit $fallo
+      - name: Capturas (si algo falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: /tmp/habitos_capturas
